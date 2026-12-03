@@ -2561,8 +2561,13 @@
                                 {{-- <td class="p-4 text-sm font-bold text-slate-800 dark:text-white">{{ $product->name }}</td> --}}
                                 <td class="p-4 text-sm font-bold text-slate-800 dark:text-white">
                                     <div class="flex items-center gap-3">
-                                        @if ($product->image)
+                                        {{-- @if ($product->image)
                                             <img src="{{ asset('storage/' . $product->image) }}"
+                                                alt="{{ $product->name }}"
+                                                class="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-slate-600 shrink-0">
+                                        @endif --}}
+                                        @if ($product->image)
+                                            <img src="{{ \Illuminate\Support\Facades\Storage::disk('s3')->url($product->image) }}"
                                                 alt="{{ $product->name }}"
                                                 class="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-slate-600 shrink-0">
                                         @endif

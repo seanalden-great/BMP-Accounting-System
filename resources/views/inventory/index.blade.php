@@ -3236,9 +3236,18 @@
                                 <td class="p-4 text-center">
                                     <div class="flex items-center justify-center gap-2">
                                         {{-- Link Lihat Foto Bukti Opname --}}
-                                        @if ($adj->evidence_photo)
+                                        {{-- @if ($adj->evidence_photo)
                                             <a href="{{ asset('storage/' . $adj->evidence_photo) }}" target="_blank"
                                                 data-turbo="false"
+                                                class="text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 p-2 rounded-lg transition-colors"
+                                                title="{{ __('Lihat Foto Bukti Berita Acara') }}">
+                                                <i data-feather="image" class="w-4 h-4"></i>
+                                            </a>
+                                        @endif --}}
+
+                                        @if ($adj->evidence_photo)
+                                            <a href="{{ \Illuminate\Support\Facades\Storage::disk('s3')->url($adj->evidence_photo) }}"
+                                                target="_blank" data-turbo="false"
                                                 class="text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 p-2 rounded-lg transition-colors"
                                                 title="{{ __('Lihat Foto Bukti Berita Acara') }}">
                                                 <i data-feather="image" class="w-4 h-4"></i>
@@ -4039,7 +4048,8 @@
             const sku = document.getElementById('inpProduct')?.value;
             if (!wh || !sku) return;
 
-            const res = await fetch(`{{ route('inventory.getStock') }}?warehouse_id=${wh}&product_sku=${encodeURIComponent(sku)}`);
+            const res = await fetch(
+                `{{ route('inventory.getStock') }}?warehouse_id=${wh}&product_sku=${encodeURIComponent(sku)}`);
             const data = await res.json();
             document.getElementById('inpSystemStock').value = data.stock;
             calcOpnameDiff();
@@ -4053,7 +4063,8 @@
             if (!diffEl) return;
 
             diffEl.value = (diff > 0 ? '+' : '') + diff;
-            diffEl.className = 'w-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 rounded-lg p-2.5 text-center font-black ' +
+            diffEl.className =
+                'w-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 rounded-lg p-2.5 text-center font-black ' +
                 (diff > 0 ? 'text-emerald-600' : (diff < 0 ? 'text-red-600' : 'text-slate-500'));
         }
 
@@ -4065,7 +4076,8 @@
             const sku = document.getElementById('outProduct')?.value;
             if (!wh || !sku) return;
 
-            const res = await fetch(`{{ route('inventory.getStock') }}?warehouse_id=${wh}&product_sku=${encodeURIComponent(sku)}`);
+            const res = await fetch(
+                `{{ route('inventory.getStock') }}?warehouse_id=${wh}&product_sku=${encodeURIComponent(sku)}`);
             const data = await res.json();
             document.getElementById('outAvailableStock').innerText = `${data.stock} ${data.unit}`;
             currentOutHpp = data.hpp || 0;
@@ -4085,7 +4097,10 @@
             document.getElementById('outAvailableStock').innerText = '0';
             document.getElementById('approvalWarningBox').classList.add('hidden');
             modal.classList.remove('hidden');
-            setTimeout(() => { content.classList.remove('scale-95'); content.classList.add('scale-100'); }, 10);
+            setTimeout(() => {
+                content.classList.remove('scale-95');
+                content.classList.add('scale-100');
+            }, 10);
         }
 
         function closeStockOutModal() {
@@ -4093,7 +4108,9 @@
             const content = document.getElementById('stockOutModalContent');
             content.classList.remove('scale-100');
             content.classList.add('scale-95');
-            setTimeout(() => { modal.classList.add('hidden'); }, 150);
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 150);
         }
     </script>
 @endsection

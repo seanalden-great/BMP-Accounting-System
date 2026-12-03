@@ -797,6 +797,7 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\Category;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class ProductController extends Controller
 {
@@ -847,8 +848,8 @@ class ProductController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'LIKE', '%' . $search . '%')
-                  ->orWhere('sku', 'LIKE', '%' . $search . '%')
-                  ->orWhere('category', 'LIKE', '%' . $search . '%');
+                    ->orWhere('sku', 'LIKE', '%' . $search . '%')
+                    ->orWhere('category', 'LIKE', '%' . $search . '%');
             });
         }
 
@@ -871,13 +872,17 @@ class ProductController extends Controller
         $purchaseHistory = \App\Models\PurchaseItem::with('purchase.contact')
             ->where('product_sku', $product->sku)
             ->get()
-            ->sortByDesc(function($item) { return $item->purchase->date ?? ''; });
+            ->sortByDesc(function ($item) {
+                return $item->purchase->date ?? '';
+            });
 
         // 3. Ambil Riwayat Penjualan (SO) - Barang Keluar
         $saleHistory = \App\Models\SaleItem::with('sale.contact')
             ->where('product_sku', $product->sku)
             ->get()
-            ->sortByDesc(function($item) { return $item->sale->date ?? ''; });
+            ->sortByDesc(function ($item) {
+                return $item->sale->date ?? '';
+            });
 
         // 4. Ambil Riwayat Penyesuaian Stok (Stock Opname)
         $adjustments = \App\Models\StockAdjustment::with('warehouse')
@@ -930,8 +935,13 @@ class ProductController extends Controller
             $validated['stock'] = 0;
             $validated['min_stock'] = $validated['min_stock'] ?? 0;
 
+            // if ($request->hasFile('image')) {
+            //     $validated['image'] = $request->file('image')->store('products', 'public');
+            // }
+
+            // Di dalam method store()
             if ($request->hasFile('image')) {
-                $validated['image'] = $request->file('image')->store('products', 'public');
+                $validated['image'] = $request->file('image')->storePublicly('products', 's3');
             }
 
             Product::create($validated);
@@ -977,11 +987,19 @@ class ProductController extends Controller
         try {
             $validated['min_stock'] = $validated['min_stock'] ?? 0;
 
+            // if ($request->hasFile('image')) {
+            //     if ($product->image && \Illuminate\Support\Facades\Storage::disk('public')->exists($product->image)) {
+            //         \Illuminate\Support\Facades\Storage::disk('public')->delete($product->image);
+            //     }
+            //     $validated['image'] = $request->file('image')->store('products', 'public');
+            // }
+
+            // Di dalam method update()
             if ($request->hasFile('image')) {
-                if ($product->image && \Illuminate\Support\Facades\Storage::disk('public')->exists($product->image)) {
-                    \Illuminate\Support\Facades\Storage::disk('public')->delete($product->image);
+                if ($product->image && Storage::disk('s3')->exists($product->image)) {
+                    Storage::disk('s3')->delete($product->image);
                 }
-                $validated['image'] = $request->file('image')->store('products', 'public');
+                $validated['image'] = $request->file('image')->storePublicly('products', 's3');
             }
 
             $product->update($validated);
@@ -1022,8 +1040,8 @@ class ProductController extends Controller
 
         if ($search) {
             $query->where('name', 'LIKE', '%' . $search . '%')
-                  ->orWhere('sku', 'LIKE', '%' . $search . '%')
-                  ->orWhere('category', 'LIKE', '%' . $search . '%');
+                ->orWhere('sku', 'LIKE', '%' . $search . '%')
+                ->orWhere('category', 'LIKE', '%' . $search . '%');
         }
         $products = $query->orderBy('name', 'asc')->get();
 
@@ -1043,13 +1061,13 @@ class ProductController extends Controller
                 "Expires"             => "0"
             ];
 
-            $callback = function() use ($products, $reportName, $warehouses, $colspan) {
+            $callback = function () use ($products, $reportName, $warehouses, $colspan) {
                 echo '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>';
 
                 echo '<table border="0" style="font-family: Arial, sans-serif;">';
-                echo '<tr><th colspan="'.$colspan.'" style="font-size:16px; font-weight:bold; text-align:center;">PT. BERLIAN MANDIRI PERKASA</th></tr>';
-                echo '<tr><th colspan="'.$colspan.'" style="font-size:14px; font-weight:bold; text-align:center;">' . $reportName . '</th></tr>';
-                echo '<tr><td colspan="'.$colspan.'"></td></tr></table>';
+                echo '<tr><th colspan="' . $colspan . '" style="font-size:16px; font-weight:bold; text-align:center;">PT. BERLIAN MANDIRI PERKASA</th></tr>';
+                echo '<tr><th colspan="' . $colspan . '" style="font-size:14px; font-weight:bold; text-align:center;">' . $reportName . '</th></tr>';
+                echo '<tr><td colspan="' . $colspan . '"></td></tr></table>';
 
                 echo '<table border="1" style="font-family: Arial, sans-serif; font-size: 12px; border-collapse: collapse;">';
                 echo '<thead style="background-color: #e2e8f0;">';

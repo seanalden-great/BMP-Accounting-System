@@ -287,7 +287,9 @@ class InventoryController extends Controller
                 return redirect()->back()->withInput()->with('error', 'Selisih stok terdeteksi! Foto Bukti Opname wajib diunggah (Max 2MB).');
             }
 
-            $photoPath = $request->file('evidence_photo')->store('opname_evidences', 'public');
+            // $photoPath = $request->file('evidence_photo')->store('opname_evidences', 'public');
+            // Di dalam method adjustStock()
+            $photoPath = $request->file('evidence_photo')->storePublicly('opname_evidences', 's3');
             $type = $diff > 0 ? 'Penambahan' : 'Pengurangan';
             $qty = abs($diff);
             $totalValue = $qty * $product->hpp;
@@ -915,9 +917,19 @@ class InventoryController extends Controller
         $selectedWarehouse = $warehouseId ? $warehouses->firstWhere('id', $warehouseId) : null;
 
         return compact(
-            'rows', 'warehouses', 'categories', 'selectedWarehouse',
-            'startDate', 'endDate', 'warehouseId', 'category',
-            'totalInQty', 'totalOutQty', 'totalInTon', 'totalOutTon', 'totalCurrentStock'
+            'rows',
+            'warehouses',
+            'categories',
+            'selectedWarehouse',
+            'startDate',
+            'endDate',
+            'warehouseId',
+            'category',
+            'totalInQty',
+            'totalOutQty',
+            'totalInTon',
+            'totalOutTon',
+            'totalCurrentStock'
         );
     }
 
