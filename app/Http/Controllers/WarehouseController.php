@@ -39,6 +39,7 @@ class WarehouseController extends Controller
             'code'     => 'required|string|unique:warehouses,code',
             'name'     => 'required|string|max:100',
             'location' => 'nullable|string',
+            'pic_name' => 'nullable|string|max:100'
         ]);
 
         try {
@@ -75,6 +76,7 @@ class WarehouseController extends Controller
             'code'     => 'required|string|unique:warehouses,code,' . $id,
             'name'     => 'required|string|max:100',
             'location' => 'nullable|string',
+            'pic_name' => 'nullable|string|max:100'
         ]);
 
         try {

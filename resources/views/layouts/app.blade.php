@@ -4306,10 +4306,19 @@
                     </button>
                     <div id="sub-inventory"
                         class="sub-menu-container hidden ml-4 pl-4 border-l border-slate-700 space-y-1 mb-2">
+                        <a href="{{ route('inventory.dashboard') }}"
+                            class="block px-3 py-2 rounded-lg text-sm hover:bg-slate-800 hover:text-white font-bold whitespace-nowrap {{ request()->routeIs('inventory.dashboard') ? 'bg-slate-800 text-teal-300' : 'text-teal-400' }}">
+                            <i data-feather="bar-chart-2" class="w-3 h-3 inline mr-1"></i>
+                            {{ __('Dashboard Inventory') }}
+                        </a>
                         <a href="{{ route('warehouses.index') }}"
                             class="block px-3 py-2 rounded-lg text-sm text-slate-400 hover:bg-slate-800 hover:text-white whitespace-nowrap">{{ __('Data Gudang') }}</a>
                         <a href="{{ route('inventory.index') }}"
                             class="block px-3 py-2 rounded-lg text-sm text-slate-400 hover:bg-slate-800 hover:text-white whitespace-nowrap">{{ __('Stok & Penyesuaian') }}</a>
+                        <a href="{{ route('inventory.report') }}"
+                            class="block px-3 py-2 rounded-lg text-sm hover:bg-slate-800 hover:text-white whitespace-nowrap {{ request()->routeIs('inventory.report') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400' }}">
+                            {{ __('Laporan Stok & Gula') }}
+                        </a>
                     </div>
                 </div>
             @endif
@@ -4852,7 +4861,7 @@
         // --- FUNGSI BUKA MODAL QUICK PAY (BERANIMASI) ---
         function openQuickPay(type, id, ref, amount, isSales) {
             // INJEKSI TRANSLASI LARAVEL LANGSUNG KE JAVASCRIPT
-            let title = isSales ? '{{ __("Terima Pembayaran Piutang") }}' : '{{ __("Bayar Hutang Pemasok") }}';
+            let title = isSales ? '{{ __('Terima Pembayaran Piutang') }}' : '{{ __('Bayar Hutang Pemasok') }}';
             let actionUrl = isSales ? `/sales/${id}/invoice` : `/purchases/${id}/bill`;
 
             document.getElementById('qpTitleGlobal').innerText = title;

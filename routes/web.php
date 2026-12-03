@@ -165,6 +165,15 @@ Route::middleware('auth')->group(function () {
     Route::put('/inventory/{id}', [InventoryController::class, 'update'])->name('inventory.update');
     Route::delete('/inventory/{id}', [InventoryController::class, 'destroy'])->name('inventory.destroy');
 
+    Route::get('/inventory/dashboard', [InventoryController::class, 'dashboard'])->name('inventory.dashboard');
+
+    Route::get('/inventory/get-stock', [InventoryController::class, 'getCurrentStock'])->name('inventory.getStock');
+    Route::post('/inventory/stock-out', [InventoryController::class, 'stockOut'])->name('inventory.stockOut');
+    Route::post('/inventory/{id}/approve', [InventoryController::class, 'approveAdjustment'])->name('inventory.approve');
+
+    Route::get('/inventory/reports', [InventoryController::class, 'report'])->name('inventory.report');
+    Route::get('/inventory/reports/export', [InventoryController::class, 'exportReport'])->name('inventory.report.export');
+
     // Kas & Bank dan Laporan
     Route::get('/journals', [JournalController::class, 'index'])->name('journals.index');
     Route::post('/journals', [JournalController::class, 'store'])->name('journals.store');

@@ -999,7 +999,7 @@
     <script>
         // --- SWEETALERT2: PESAN GLOBAL (SESSION) ---
         document.addEventListener("DOMContentLoaded", function() {
-            @if(session('success'))
+            @if (session('success'))
                 Swal.fire({
                     icon: 'success',
                     title: 'Berhasil!',
@@ -1011,7 +1011,7 @@
                 });
             @endif
 
-            @if(session('error'))
+            @if (session('error'))
                 Swal.fire({
                     icon: 'error',
                     title: 'Aksi Gagal!',
@@ -1574,7 +1574,7 @@
     <script>
         // --- SWEETALERT2: PESAN GLOBAL (SESSION) ---
         document.addEventListener("DOMContentLoaded", function() {
-            @if(session('success'))
+            @if (session('success'))
                 Swal.fire({
                     icon: 'success',
                     title: 'Berhasil!',
@@ -1586,7 +1586,7 @@
                 });
             @endif
 
-            @if(session('error'))
+            @if (session('error'))
                 Swal.fire({
                     icon: 'error',
                     title: 'Aksi Gagal!',
@@ -2150,7 +2150,7 @@
     <script>
         // --- SWEETALERT2: PESAN GLOBAL (SESSION) ---
         document.addEventListener("DOMContentLoaded", function() {
-            @if(session('success'))
+            @if (session('success'))
                 Swal.fire({
                     icon: 'success',
                     title: 'Berhasil!',
@@ -2162,7 +2162,7 @@
                 });
             @endif
 
-            @if(session('error'))
+            @if (session('error'))
                 Swal.fire({
                     icon: 'error',
                     title: 'Aksi Gagal!',
@@ -2768,7 +2768,7 @@
 
         // --- SWEETALERT2: PESAN GLOBAL (SESSION) ---
         document.addEventListener("DOMContentLoaded", function() {
-            @if(session('success'))
+            @if (session('success'))
                 Swal.fire({
                     icon: 'success',
                     title: 'Berhasil!',
@@ -2780,7 +2780,7 @@
                 });
             @endif
 
-            @if(session('error'))
+            @if (session('error'))
                 Swal.fire({
                     icon: 'error',
                     title: 'Aksi Gagal!',
@@ -3068,24 +3068,68 @@
     <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.css" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
     <style>
-        .ts-control { background-color: transparent !important; border: none !important; padding: 0.25rem !important; color: inherit !important; box-shadow: none !important; min-height: 0 !important; }
-        .dark .ts-control { color: #f8fafc !important; }
-        .ts-control > input { color: inherit !important; }
-        .ts-dropdown { background-color: #ffffff; border-color: #e2e8f0; border-radius: 0.5rem; overflow: hidden; font-size: 0.875rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); z-index: 9999 !important; }
-        .dark .ts-dropdown { background-color: #1e293b; border-color: #334155; color: #f8fafc; }
-        .ts-dropdown .option { padding: 0.5rem 1rem; }
-        .dark .ts-dropdown .option:hover, .dark .ts-dropdown .active { background-color: #334155 !important; color: #ffffff !important; }
-        .ts-wrapper.single .ts-control:after { border-color: #94a3b8 transparent transparent transparent; right: 10px; }
-        .ts-wrapper.focus .ts-control { box-shadow: none !important; }
+        .ts-control {
+            background-color: transparent !important;
+            border: none !important;
+            padding: 0.25rem !important;
+            color: inherit !important;
+            box-shadow: none !important;
+            min-height: 0 !important;
+        }
+
+        .dark .ts-control {
+            color: #f8fafc !important;
+        }
+
+        .ts-control>input {
+            color: inherit !important;
+        }
+
+        .ts-dropdown {
+            background-color: #ffffff;
+            border-color: #e2e8f0;
+            border-radius: 0.5rem;
+            overflow: hidden;
+            font-size: 0.875rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            z-index: 9999 !important;
+        }
+
+        .dark .ts-dropdown {
+            background-color: #1e293b;
+            border-color: #334155;
+            color: #f8fafc;
+        }
+
+        .ts-dropdown .option {
+            padding: 0.5rem 1rem;
+        }
+
+        .dark .ts-dropdown .option:hover,
+        .dark .ts-dropdown .active {
+            background-color: #334155 !important;
+            color: #ffffff !important;
+        }
+
+        .ts-wrapper.single .ts-control:after {
+            border-color: #94a3b8 transparent transparent transparent;
+            right: 10px;
+        }
+
+        .ts-wrapper.focus .ts-control {
+            box-shadow: none !important;
+        }
     </style>
 
     <div class="space-y-6 pb-10 relative">
         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
                 <h1 class="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
-                    <i data-feather="archive" class="text-teal-600 dark:text-teal-400 w-7 h-7"></i> {{ __('Stok & Penyesuaian') }}
+                    <i data-feather="archive" class="text-teal-600 dark:text-teal-400 w-7 h-7"></i>
+                    {{ __('Stok & Penyesuaian') }}
                 </h1>
-                <p class="text-slate-500 dark:text-slate-400 mt-1 transition-colors">{{ __('Sesuaikan jumlah stok fisik per Gudang dan otomatis catat selisih persediaan') }}</p>
+                <p class="text-slate-500 dark:text-slate-400 mt-1 transition-colors">
+                    {{ __('Sesuaikan jumlah stok fisik per Gudang dan otomatis catat selisih persediaan') }}</p>
             </div>
 
             <!-- Cek Hak Akses CREATE (C) -->
@@ -3100,41 +3144,60 @@
                         class="w-full sm:w-auto bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-600 text-white px-5 py-2.5 rounded-lg font-medium transition-colors shadow-sm flex items-center justify-center gap-2">
                         <i data-feather="plus" class="w-4 h-4"></i> {{ __('Stock Opname') }}
                     </button>
+                    <button onclick="openStockOutModal()"
+                        class="w-full sm:w-auto bg-rose-600 hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-600 text-white px-5 py-2.5 rounded-lg font-medium transition-colors shadow-sm flex items-center justify-center gap-2">
+                        <i data-feather="arrow-up-circle" class="w-4 h-4"></i> {{ __('Barang Keluar') }}
+                    </button>
                 </div>
             @endif
         </div>
 
         <!-- Tabel Riwayat Penyesuaian Stok -->
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+        <div
+            class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse min-w-[1000px]">
-                    <thead class="bg-white dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 transition-colors">
+                    <thead
+                        class="bg-white dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 transition-colors">
                         <tr>
-                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 w-28">{{ __('Tanggal') }}</th>
-                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">{{ __('Gudang') }}</th>
-                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">{{ __('Produk') }}</th>
-                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-center">{{ __('Tipe Mutasi') }}</th>
-                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-center w-28">{{ __('Selisih Qty') }}</th>
-                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-right w-36">{{ __('Nilai Barang') }}</th>
-                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">{{ __('Alasan') }}</th>
-                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-center w-28">{{ __('Aksi') }}</th>
+                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 w-28">
+                                {{ __('Tanggal') }}</th>
+                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">{{ __('Gudang') }}
+                            </th>
+                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">{{ __('Produk') }}
+                            </th>
+                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-center">
+                                {{ __('Tipe Mutasi') }}</th>
+                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-center w-28">
+                                {{ __('Selisih Qty') }}</th>
+                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-right w-36">
+                                {{ __('Nilai Barang') }}</th>
+                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">{{ __('Alasan') }}
+                            </th>
+                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-center w-28">
+                                {{ __('Aksi') }}</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse($adjustments as $adj)
-                            <tr class="border-b border-slate-50 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                            <tr
+                                class="border-b border-slate-50 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
                                 <td class="p-4 text-sm font-mono text-slate-500 dark:text-slate-400">
                                     {{ \Carbon\Carbon::parse($adj->created_at)->format('d/m/Y H:i') }}</td>
-                                <td class="p-4 text-sm font-bold text-indigo-700 dark:text-indigo-400">{{ $adj->warehouse->name ?? '-' }}</td>
-                                <td class="p-4 text-sm font-bold text-slate-700 dark:text-slate-200">[{{ $adj->product_sku }}]
+                                <td class="p-4 text-sm font-bold text-indigo-700 dark:text-indigo-400">
+                                    {{ $adj->warehouse->name ?? '-' }}</td>
+                                <td class="p-4 text-sm font-bold text-slate-700 dark:text-slate-200">
+                                    [{{ $adj->product_sku }}]
                                     {{ $adj->product->name }}</td>
                                 <td class="p-4 text-center">
                                     @if ($adj->type === 'Penambahan')
-                                        <span class="inline-flex items-center gap-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 px-2 py-1 rounded text-xs font-bold transition-colors">
+                                        <span
+                                            class="inline-flex items-center gap-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 px-2 py-1 rounded text-xs font-bold transition-colors">
                                             <i data-feather="arrow-up-right" class="w-3 h-3"></i> {{ __('Tambah') }}
                                         </span>
                                     @else
-                                        <span class="inline-flex items-center gap-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 px-2 py-1 rounded text-xs font-bold transition-colors">
+                                        <span
+                                            class="inline-flex items-center gap-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 px-2 py-1 rounded text-xs font-bold transition-colors">
                                             <i data-feather="arrow-down-right" class="w-3 h-3"></i> {{ __('Kurang') }}
                                         </span>
                                     @endif
@@ -3144,7 +3207,7 @@
                                 <td class="p-4 text-sm font-medium text-slate-600 dark:text-slate-300 text-right">Rp
                                     {{ number_format($adj->total_value, 0, ',', '.') }}</td>
                                 <td class="p-4 text-sm text-slate-500 dark:text-slate-400 italic">{{ $adj->reason }}</td>
-                                <td class="p-4 text-center">
+                                {{-- <td class="p-4 text-center">
                                     <div class="flex items-center justify-center gap-2">
 
                                         @if (\App\Models\CompanySetting::canAction('U', 'Inventori'))
@@ -3156,7 +3219,8 @@
                                         @endif
 
                                         @if (\App\Models\CompanySetting::canAction('D', 'Inventori'))
-                                            <form action="{{ route('inventory.destroy', $adj->id) }}" method="POST" class="inline" onsubmit="confirmDelete(event, this)">
+                                            <form action="{{ route('inventory.destroy', $adj->id) }}" method="POST"
+                                                class="inline" onsubmit="confirmDelete(event, this)">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit"
@@ -3167,11 +3231,53 @@
                                             </form>
                                         @endif
                                     </div>
+                                </td> --}}
+
+                                <td class="p-4 text-center">
+                                    <div class="flex items-center justify-center gap-2">
+                                        {{-- Link Lihat Foto Bukti Opname --}}
+                                        @if ($adj->evidence_photo)
+                                            <a href="{{ asset('storage/' . $adj->evidence_photo) }}" target="_blank"
+                                                data-turbo="false"
+                                                class="text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 dark:hover:bg-indigo-900/30 p-2 rounded-lg transition-colors"
+                                                title="{{ __('Lihat Foto Bukti Berita Acara') }}">
+                                                <i data-feather="image" class="w-4 h-4"></i>
+                                            </a>
+                                        @endif
+
+                                        {{-- Status & Tombol Approve jika Menunggu Approval --}}
+                                        @if ($adj->status === 'Menunggu Approval')
+                                            @if (in_array(Auth::user()->role, ['Direktur', 'Developer', 'HEAD/SPV']) ||
+                                                    \App\Models\CompanySetting::canAction('U', 'Persetujuan'))
+                                                <form action="{{ route('inventory.approve', $adj->id) }}" method="POST"
+                                                    class="inline"
+                                                    onsubmit="return confirm('Setujui barang keluar ini dan potong stok sekarang?')">
+                                                    @csrf
+                                                    <button type="submit"
+                                                        class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 shadow-sm transition-colors">
+                                                        <i data-feather="check" class="w-3.5 h-3.5"></i>
+                                                        {{ __('Approve') }}
+                                                    </button>
+                                                </form>
+                                            @else
+                                                <span
+                                                    class="px-2.5 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-full text-[11px] font-bold">
+                                                    {{ __('Menunggu Bos') }}
+                                                </span>
+                                            @endif
+                                        @else
+                                            <span
+                                                class="px-2.5 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-[11px] font-bold">
+                                                {{ __('Approved') }}
+                                            </span>
+                                        @endif
+                                    </div>
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="p-8 text-center text-slate-500 dark:text-slate-400">{{ __('Belum ada riwayat penyesuaian stok.') }}</td>
+                                <td colspan="8" class="p-8 text-center text-slate-500 dark:text-slate-400">
+                                    {{ __('Belum ada riwayat penyesuaian stok.') }}</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -3180,44 +3286,62 @@
         </div>
 
         <!-- Modal Form Dinamis (Create & Edit) -->
-        <div id="invModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-all">
-            <div id="invModalContent" class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-teal-600 transform transition-transform scale-95 origin-center transition-colors">
-                <div class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-                    <h3 id="invModalTitle" class="text-xl font-bold text-slate-800 dark:text-white">{{ __('Form Penyesuaian Stok Gudang') }}</h3>
-                    <button type="button" onclick="closeInvModal()" class="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors">
+        <div id="invModal"
+            class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-all">
+            <div id="invModalContent"
+                class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-teal-600 transform transition-transform scale-95 origin-center transition-colors">
+                <div
+                    class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+                    <h3 id="invModalTitle" class="text-xl font-bold text-slate-800 dark:text-white">
+                        {{ __('Form Penyesuaian Stok Gudang') }}</h3>
+                    <button type="button" onclick="closeInvModal()"
+                        class="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors">
                         <i data-feather="x" class="w-5 h-5"></i>
                     </button>
                 </div>
 
-                <form id="invForm" action="{{ route('inventory.adjust') }}" method="POST" class="p-6 space-y-4" onsubmit="unformatRibuan(this)">
+                <form id="invForm" action="{{ route('inventory.adjust') }}" method="POST" class="p-6 space-y-4"
+                    onsubmit="unformatRibuan(this)">
                     @csrf
                     <input type="hidden" name="_method" id="invFormMethod" value="POST">
 
                     <div class="grid grid-cols-2 gap-4">
                         <div>
-                            <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Tanggal') }}</label>
-                            <input type="date" name="date" id="inpDate" required value="{{ date('Y-m-d') }}" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 dark:color-scheme-dark transition-colors">
-                            <style>.dark\:color-scheme-dark::-webkit-calendar-picker-indicator { filter: invert(1); }</style>
+                            <label
+                                class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Tanggal') }}</label>
+                            <input type="date" name="date" id="inpDate" required value="{{ date('Y-m-d') }}"
+                                class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 dark:color-scheme-dark transition-colors">
+                            <style>
+                                .dark\:color-scheme-dark::-webkit-calendar-picker-indicator {
+                                    filter: invert(1);
+                                }
+                            </style>
                         </div>
                         <div>
                             <div class="flex justify-between items-center mb-1">
-                                <label class="block text-sm font-bold text-indigo-900 dark:text-indigo-400">{{ __('Lokasi Gudang') }}</label>
-                                <button type="button" onclick="openQuickWarehouseModal()" class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 hover:underline flex items-center gap-1">
+                                <label
+                                    class="block text-sm font-bold text-indigo-900 dark:text-indigo-400">{{ __('Lokasi Gudang') }}</label>
+                                <button type="button" onclick="openQuickWarehouseModal()"
+                                    class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 hover:underline flex items-center gap-1">
                                     <i data-feather="plus" class="w-3 h-3"></i> {{ __('Tambah Baru') }}
                                 </button>
                             </div>
-                            <select name="warehouse_id" id="inpWarehouse" required class="w-full border border-indigo-200 dark:border-indigo-800/50 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 transition-colors">
+                            <select name="warehouse_id" id="inpWarehouse" required
+                                class="w-full border border-indigo-200 dark:border-indigo-800/50 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 transition-colors">
                                 <option value="" disabled selected>{{ __('-- Pilih Gudang --') }}</option>
                                 @foreach ($warehouses as $wh)
-                                    <option value="{{ $wh->id }}">[{{ $wh->code }}] {{ $wh->name }}</option>
+                                    <option value="{{ $wh->id }}">[{{ $wh->code }}] {{ $wh->name }}
+                                    </option>
                                 @endforeach
                             </select>
                         </div>
                     </div>
 
                     <div>
-                        <label class="block text-sm font-bold text-teal-900 dark:text-teal-400 mb-1">{{ __('Pilih Produk') }}</label>
-                        <select name="product_sku" id="inpProduct" required class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 transition-colors">
+                        <label
+                            class="block text-sm font-bold text-teal-900 dark:text-teal-400 mb-1">{{ __('Pilih Produk') }}</label>
+                        <select name="product_sku" id="inpProduct" required
+                            class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 transition-colors">
                             <option value="" disabled selected>{{ __('-- Ketik untuk mencari Produk --') }}</option>
                             @foreach ($products as $p)
                                 <option value="{{ $p->sku }}">[{{ $p->sku }}] {{ $p->name }}</option>
@@ -3225,28 +3349,68 @@
                         </select>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-4 bg-teal-50 dark:bg-teal-900/20 p-4 rounded-lg border border-teal-100 dark:border-teal-900/30 transition-colors">
+                    {{-- <div
+                        class="grid grid-cols-2 gap-4 bg-teal-50 dark:bg-teal-900/20 p-4 rounded-lg border border-teal-100 dark:border-teal-900/30 transition-colors">
                         <div>
-                            <label class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">{{ __('Tipe Penyesuaian') }}</label>
-                            <select name="type" id="inpType" required class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 font-bold transition-colors">
+                            <label
+                                class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">{{ __('Tipe Penyesuaian') }}</label>
+                            <select name="type" id="inpType" required
+                                class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 font-bold transition-colors">
                                 <option value="Penambahan">➕ {{ __('Penambahan Stok') }}</option>
                                 <option value="Pengurangan">➖ {{ __('Pengurangan Stok') }}</option>
                             </select>
                         </div>
                         <div>
-                            <label class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">{{ __('Kuantitas Selisih') }}</label>
-                            <input type="text" name="quantity" id="inpQty" required placeholder="{{ __('Berapa qty?') }}" oninput="formatRibuan(this)" class="format-ribuan w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-teal-500 transition-colors">
+                            <label
+                                class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">{{ __('Kuantitas Selisih') }}</label>
+                            <input type="text" name="quantity" id="inpQty" required
+                                placeholder="{{ __('Berapa qty?') }}" oninput="formatRibuan(this)"
+                                class="format-ribuan w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-teal-500 transition-colors">
+                        </div>
+                    </div> --}}
+
+                    <div
+                        class="grid grid-cols-3 gap-3 bg-teal-50 dark:bg-teal-900/20 p-4 rounded-lg border border-teal-100 dark:border-teal-900/30 transition-colors">
+                        <div>
+                            <label
+                                class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">{{ __('Stok Sistem') }}</label>
+                            <input type="text" id="inpSystemStock" readonly value="0"
+                                class="w-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 rounded-lg p-2.5 text-center font-bold">
+                        </div>
+                        <div>
+                            <label
+                                class="block text-xs font-bold text-teal-800 dark:text-teal-300 mb-1">{{ __('Stok Fisik (Nyata)') }}</label>
+                            <input type="number" name="physical_stock" id="inpPhysicalStock" required min="0"
+                                oninput="calcOpnameDiff()" placeholder="0"
+                                class="w-full border-2 border-teal-500 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-center font-black outline-none">
+                        </div>
+                        <div>
+                            <label
+                                class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">{{ __('Selisih (Fisik - Sistem)') }}</label>
+                            <input type="text" id="inpDiffPreview" readonly value="0"
+                                class="w-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 rounded-lg p-2.5 text-center font-black">
                         </div>
                     </div>
 
                     <div>
-                        <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Alasan Penyesuaian') }}</label>
-                        <textarea name="reason" id="inpReason" required rows="2" placeholder="{{ __('Cth: Barang rusak...') }}" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 resize-none transition-colors"></textarea>
+                        <label
+                            class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Upload Foto Bukti Opname (Wajib jika selisih ≠ 0, Max 2MB)') }}</label>
+                        <input type="file" name="evidence_photo" id="inpEvidencePhoto" accept="image/*"
+                            class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2 text-xs">
+                    </div>
+
+                    <div>
+                        <label
+                            class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Alasan Penyesuaian') }}</label>
+                        <textarea name="reason" id="inpReason" required rows="2" placeholder="{{ __('Cth: Barang rusak...') }}"
+                            class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 resize-none transition-colors"></textarea>
                     </div>
 
                     <div class="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
-                        <button type="button" onclick="closeInvModal()" class="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors">{{ __('Batal') }}</button>
-                        <button type="submit" class="bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-600 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-md transition-colors">
+                        <button type="button" onclick="closeInvModal()"
+                            class="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors">{{ __('Batal') }}</button>
+                        <button type="submit"
+                            class="bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-600 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-md transition-colors">
                             <i data-feather="save" class="w-4 h-4"></i> {{ __('Simpan & Jurnal') }}
                         </button>
                     </div>
@@ -3255,32 +3419,45 @@
         </div>
 
         <!-- MODAL POP-UP TAMBAH GUDANG CEPAT -->
-        <div id="quickWarehouseModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4 backdrop-blur-sm transition-all">
-            <div id="quickWarehouseContent" class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-indigo-600 transform transition-transform scale-95 origin-center transition-colors">
-                <div class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+        <div id="quickWarehouseModal"
+            class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4 backdrop-blur-sm transition-all">
+            <div id="quickWarehouseContent"
+                class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col border-t-4 border-indigo-600 transform transition-transform scale-95 origin-center transition-colors">
+                <div
+                    class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
                     <h3 class="text-lg font-bold text-slate-800 dark:text-white">{{ __('Tambah Gudang Baru') }}</h3>
-                    <button type="button" onclick="closeQuickWarehouseModal()" class="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors">
+                    <button type="button" onclick="closeQuickWarehouseModal()"
+                        class="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors">
                         <i data-feather="x" class="w-5 h-5"></i>
                     </button>
                 </div>
 
                 <form id="quickWarehouseForm" onsubmit="submitQuickWarehouse(event)" class="p-5 space-y-4">
                     <div>
-                        <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Kode Gudang') }}</label>
-                        <input type="text" name="code" required placeholder="{{ __('Misal: WH-002') }}" class="w-full border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono uppercase transition-colors">
+                        <label
+                            class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Kode Gudang') }}</label>
+                        <input type="text" name="code" required placeholder="{{ __('Misal: WH-002') }}"
+                            class="w-full border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono uppercase transition-colors">
                     </div>
                     <div>
-                        <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Nama Gudang / Cabang') }}</label>
-                        <input type="text" name="name" required placeholder="{{ __('Misal: Gudang Transit Jakarta') }}" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-medium transition-colors">
+                        <label
+                            class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Nama Gudang / Cabang') }}</label>
+                        <input type="text" name="name" required
+                            placeholder="{{ __('Misal: Gudang Transit Jakarta') }}"
+                            class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-medium transition-colors">
                     </div>
                     <div>
-                        <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Alamat Lokasi (Opsional)') }}</label>
-                        <textarea name="location" rows="3" placeholder="{{ __('Alamat lengkap gudang...') }}" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none transition-colors"></textarea>
+                        <label
+                            class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Alamat Lokasi (Opsional)') }}</label>
+                        <textarea name="location" rows="3" placeholder="{{ __('Alamat lengkap gudang...') }}"
+                            class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-indigo-500 text-sm resize-none transition-colors"></textarea>
                     </div>
 
                     <div class="mt-8 flex justify-end gap-3 pt-2 border-t border-slate-100 dark:border-slate-700">
-                        <button type="button" onclick="closeQuickWarehouseModal()" class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-sm font-bold transition-colors">{{ __('Batal') }}</button>
-                        <button type="submit" id="btnSaveWarehouse" class="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-bold shadow-md transition-colors flex items-center gap-2">
+                        <button type="button" onclick="closeQuickWarehouseModal()"
+                            class="px-4 py-2 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-sm font-bold transition-colors">{{ __('Batal') }}</button>
+                        <button type="submit" id="btnSaveWarehouse"
+                            class="bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white px-5 py-2 rounded-lg text-sm font-bold shadow-md transition-colors flex items-center gap-2">
                             <i data-feather="save" class="w-4 h-4"></i> {{ __('Simpan Data') }}
                         </button>
                     </div>
@@ -3289,11 +3466,15 @@
         </div>
 
         <!-- Modal Form Edit Keterangan Stock Opname -->
-        <div id="editInvModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-all">
-            <div id="editInvModalContent" class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col border-t-4 border-teal-600 transform transition-transform scale-95 origin-center transition-colors">
-                <div class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+        <div id="editInvModal"
+            class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-all">
+            <div id="editInvModalContent"
+                class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col border-t-4 border-teal-600 transform transition-transform scale-95 origin-center transition-colors">
+                <div
+                    class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
                     <h3 class="text-xl font-bold text-slate-800 dark:text-white">{{ __('Ubah Keterangan Opname') }}</h3>
-                    <button type="button" onclick="closeEditInvModal()" class="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors">
+                    <button type="button" onclick="closeEditInvModal()"
+                        class="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors">
                         <i data-feather="x" class="w-5 h-5"></i>
                     </button>
                 </div>
@@ -3301,15 +3482,22 @@
                     @csrf
                     @method('PUT')
                     <div>
-                        <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Alasan / Keterangan Baru') }}</label>
-                        <textarea name="reason" id="editReason" required rows="3" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 resize-none transition-colors"></textarea>
-                        <div class="mt-2 p-3 bg-teal-50 dark:bg-teal-900/20 border border-teal-100 dark:border-teal-900/30 rounded text-xs text-teal-800 dark:text-teal-400 font-medium transition-colors">
-                            {{ __('Sistem hanya mengizinkan pengubahan keterangan teks untuk menjaga integritas jurnal akuntansi. Jika terjadi kesalahan pada angka Qty (jumlah), Anda wajib menekan tombol') }} <b class="dark:text-teal-300">{{ __('Hapus') }}</b> {{ __('untuk membatalkan jurnal, dan membuat Stock Opname baru.') }}
+                        <label
+                            class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Alasan / Keterangan Baru') }}</label>
+                        <textarea name="reason" id="editReason" required rows="3"
+                            class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-teal-500 resize-none transition-colors"></textarea>
+                        <div
+                            class="mt-2 p-3 bg-teal-50 dark:bg-teal-900/20 border border-teal-100 dark:border-teal-900/30 rounded text-xs text-teal-800 dark:text-teal-400 font-medium transition-colors">
+                            {{ __('Sistem hanya mengizinkan pengubahan keterangan teks untuk menjaga integritas jurnal akuntansi. Jika terjadi kesalahan pada angka Qty (jumlah), Anda wajib menekan tombol') }}
+                            <b class="dark:text-teal-300">{{ __('Hapus') }}</b>
+                            {{ __('untuk membatalkan jurnal, dan membuat Stock Opname baru.') }}
                         </div>
                     </div>
                     <div class="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
-                        <button type="button" onclick="closeEditInvModal()" class="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors">{{ __('Batal') }}</button>
-                        <button type="submit" class="bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-600 text-white px-6 py-2.5 rounded-lg font-bold shadow-md transition-colors flex items-center gap-2">
+                        <button type="button" onclick="closeEditInvModal()"
+                            class="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors">{{ __('Batal') }}</button>
+                        <button type="submit"
+                            class="bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-600 text-white px-6 py-2.5 rounded-lg font-bold shadow-md transition-colors flex items-center gap-2">
                             <i data-feather="save" class="w-4 h-4"></i> {{ __('Simpan Perubahan') }}
                         </button>
                     </div>
@@ -3318,64 +3506,202 @@
         </div>
 
         <!-- Modal Form Mutasi Stok (Transfer Antar Gudang) -->
-        <div id="transferModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[55] p-4 backdrop-blur-sm transition-all">
-            <div id="transferModalContent" class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-blue-600 transform transition-transform scale-95 origin-center transition-colors">
-                <div class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-blue-50 dark:bg-blue-900/30">
+        <div id="transferModal"
+            class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[55] p-4 backdrop-blur-sm transition-all">
+            <div id="transferModalContent"
+                class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-blue-600 transform transition-transform scale-95 origin-center transition-colors">
+                <div
+                    class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-blue-50 dark:bg-blue-900/30">
                     <h3 class="text-xl font-bold text-blue-900 dark:text-blue-400 flex items-center gap-2">
                         <i data-feather="repeat" class="w-5 h-5"></i> {{ __('Transfer Stok Internal') }}
                     </h3>
-                    <button type="button" onclick="closeTransferModal()" class="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors">
+                    <button type="button" onclick="closeTransferModal()"
+                        class="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors">
                         <i data-feather="x" class="w-5 h-5"></i>
                     </button>
                 </div>
 
-                <form id="transferForm" action="{{ route('inventory.transfer') }}" method="POST" class="p-6 space-y-4" onsubmit="unformatRibuan(this)">
+                <form id="transferForm" action="{{ route('inventory.transfer') }}" method="POST" class="p-6 space-y-4"
+                    onsubmit="unformatRibuan(this)">
                     @csrf
                     <div class="grid grid-cols-2 gap-4">
                         <div>
-                            <label class="block text-sm font-bold text-rose-800 dark:text-rose-400 mb-1">{{ __('Gudang Asal (Keluar)') }}</label>
-                            <select name="from_warehouse_id" id="transferFromWarehouse" required class="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 font-semibold bg-rose-50/30 dark:bg-rose-900/20 text-slate-800 dark:text-white transition-colors">
-                                <option value="" disabled selected>{{ __('-- Ketik untuk mencari Gudang Asal --') }}</option>
-                                @foreach ($warehouses as $wh) <option value="{{ $wh->id }}">[{{ $wh->code }}] {{ $wh->name }}</option> @endforeach
+                            <label
+                                class="block text-sm font-bold text-rose-800 dark:text-rose-400 mb-1">{{ __('Gudang Asal (Keluar)') }}</label>
+                            <select name="from_warehouse_id" id="transferFromWarehouse" required
+                                class="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 font-semibold bg-rose-50/30 dark:bg-rose-900/20 text-slate-800 dark:text-white transition-colors">
+                                <option value="" disabled selected>{{ __('-- Ketik untuk mencari Gudang Asal --') }}
+                                </option>
+                                @foreach ($warehouses as $wh)
+                                    <option value="{{ $wh->id }}">[{{ $wh->code }}] {{ $wh->name }}
+                                    </option>
+                                @endforeach
                             </select>
                         </div>
                         <div>
-                            <label class="block text-sm font-bold text-emerald-800 dark:text-emerald-400 mb-1">{{ __('Gudang Tujuan (Masuk)') }}</label>
-                            <select name="to_warehouse_id" id="transferToWarehouse" required class="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 font-semibold bg-emerald-50/30 dark:bg-emerald-900/20 text-slate-800 dark:text-white transition-colors">
-                                <option value="" disabled selected>{{ __('-- Ketik untuk mencari Gudang Tujuan --') }}</option>
-                                @foreach ($warehouses as $wh) <option value="{{ $wh->id }}">[{{ $wh->code }}] {{ $wh->name }}</option> @endforeach
+                            <label
+                                class="block text-sm font-bold text-emerald-800 dark:text-emerald-400 mb-1">{{ __('Gudang Tujuan (Masuk)') }}</label>
+                            <select name="to_warehouse_id" id="transferToWarehouse" required
+                                class="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 font-semibold bg-emerald-50/30 dark:bg-emerald-900/20 text-slate-800 dark:text-white transition-colors">
+                                <option value="" disabled selected>
+                                    {{ __('-- Ketik untuk mencari Gudang Tujuan --') }}</option>
+                                @foreach ($warehouses as $wh)
+                                    <option value="{{ $wh->id }}">[{{ $wh->code }}] {{ $wh->name }}
+                                    </option>
+                                @endforeach
                             </select>
                         </div>
                     </div>
 
                     <div class="grid grid-cols-2 gap-4">
                         <div>
-                            <label class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">{{ __('Pilih Produk') }}</label>
-                            <select name="product_sku" id="transferProduct" required class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 transition-colors">
-                                <option value="" disabled selected>{{ __('-- Ketik untuk mencari Produk --') }}</option>
-                                @foreach ($products as $p) <option value="{{ $p->sku }}">[{{ $p->sku }}] {{ $p->name }}</option> @endforeach
+                            <label
+                                class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">{{ __('Pilih Produk') }}</label>
+                            <select name="product_sku" id="transferProduct" required
+                                class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 transition-colors">
+                                <option value="" disabled selected>{{ __('-- Ketik untuk mencari Produk --') }}
+                                </option>
+                                @foreach ($products as $p)
+                                    <option value="{{ $p->sku }}">[{{ $p->sku }}] {{ $p->name }}
+                                    </option>
+                                @endforeach
                             </select>
                         </div>
                         <div>
-                            <label class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">{{ __('Jumlah Pemindahan') }}</label>
-                            <input type="text" name="quantity" id="inpTransferQty" required placeholder="{{ __('Berapa kuantitas?') }}" oninput="formatRibuan(this)" class="format-ribuan w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-blue-500 transition-colors">
+                            <label
+                                class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">{{ __('Jumlah Pemindahan') }}</label>
+                            <input type="text" name="quantity" id="inpTransferQty" required
+                                placeholder="{{ __('Berapa kuantitas?') }}" oninput="formatRibuan(this)"
+                                class="format-ribuan w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-center font-bold outline-none focus:ring-2 focus:ring-blue-500 transition-colors">
                         </div>
                     </div>
 
                     <div>
-                        <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Catatan Pengiriman Internal (Opsional)') }}</label>
+                        <label
+                            class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Catatan Pengiriman Internal (Opsional)') }}</label>
                         <input type="date" name="date" required value="{{ date('Y-m-d') }}" class="hidden">
-                        <textarea name="notes" rows="2" placeholder="{{ __('Cth: Menggunakan mobil box B 1234 CD, driver Budi...') }}" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 resize-none transition-colors"></textarea>
+                        <textarea name="notes" rows="2"
+                            placeholder="{{ __('Cth: Menggunakan mobil box B 1234 CD, driver Budi...') }}"
+                            class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 outline-none focus:ring-2 focus:ring-blue-500 resize-none transition-colors"></textarea>
                     </div>
 
-                    <div class="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/30 rounded text-xs text-blue-800 dark:text-blue-400 font-medium transition-colors">
-                        <b class="dark:text-blue-300">{{ __('Info Akuntansi:') }}</b> {{ __('Transaksi ini adalah mutasi barang fisik dan') }} <b>{{ __('tidak akan') }}</b> {{ __('memengaruhi Harga Pokok Penjualan (HPP) maupun mencetak beban jurnal di Buku Besar.') }}
+                    <div
+                        class="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-900/30 rounded text-xs text-blue-800 dark:text-blue-400 font-medium transition-colors">
+                        <b class="dark:text-blue-300">{{ __('Info Akuntansi:') }}</b>
+                        {{ __('Transaksi ini adalah mutasi barang fisik dan') }} <b>{{ __('tidak akan') }}</b>
+                        {{ __('memengaruhi Harga Pokok Penjualan (HPP) maupun mencetak beban jurnal di Buku Besar.') }}
                     </div>
 
                     <div class="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
-                        <button type="button" onclick="closeTransferModal()" class="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors">{{ __('Batal') }}</button>
-                        <button type="submit" class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors shadow-md">
+                        <button type="button" onclick="closeTransferModal()"
+                            class="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold transition-colors">{{ __('Batal') }}</button>
+                        <button type="submit"
+                            class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 transition-colors shadow-md">
                             <i data-feather="repeat" class="w-4 h-4"></i> {{ __('Proses Pindahkan Stok') }}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <!-- Modal Form Barang Keluar -->
+        <div id="stockOutModal"
+            class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[55] p-4 backdrop-blur-sm transition-all">
+            <div id="stockOutModalContent"
+                class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col border-t-4 border-rose-600 transform transition-transform scale-95 origin-center transition-colors">
+                <div
+                    class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-rose-50 dark:bg-rose-900/20">
+                    <h3 class="text-xl font-bold text-rose-800 dark:text-rose-400 flex items-center gap-2">
+                        <i data-feather="arrow-up-circle" class="w-5 h-5"></i> {{ __('Catat Barang Keluar') }}
+                    </h3>
+                    <button type="button" onclick="closeStockOutModal()"
+                        class="text-slate-400 hover:text-red-500 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm">
+                        <i data-feather="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <form id="stockOutForm" action="{{ route('inventory.stockOut') }}" method="POST"
+                    class="p-6 space-y-4">
+                    @csrf
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label
+                                class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Tanggal') }}</label>
+                            <input type="date" name="date" required value="{{ date('Y-m-d') }}"
+                                class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5">
+                        </div>
+                        <div>
+                            <label
+                                class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Tujuan Pengeluaran') }}</label>
+                            <select name="purpose" required
+                                class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 font-bold">
+                                <option value="Produksi">{{ __('Produksi') }}</option>
+                                <option value="Penjualan">{{ __('Penjualan') }}</option>
+                                <option value="Rusak">{{ __('Rusak / Susut') }}</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label
+                                class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Gudang Asal') }}</label>
+                            <select name="warehouse_id" id="outWarehouse" required onchange="fetchOutStockInfo()"
+                                class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5">
+                                <option value="" disabled selected>{{ __('-- Pilih Gudang --') }}</option>
+                                @foreach ($warehouses as $wh)
+                                    <option value="{{ $wh->id }}">[{{ $wh->code }}] {{ $wh->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label
+                                class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Pilih Barang') }}</label>
+                            <select name="product_sku" id="outProduct" required onchange="fetchOutStockInfo()"
+                                class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5">
+                                <option value="" disabled selected>{{ __('-- Pilih Produk --') }}</option>
+                                @foreach ($products as $p)
+                                    <option value="{{ $p->sku }}">[{{ $p->sku }}] {{ $p->name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4 items-center">
+                        <div>
+                            <label
+                                class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Qty Keluar') }}</label>
+                            <input type="number" name="quantity" id="outQty" required min="1"
+                                oninput="checkApprovalWarning()"
+                                class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 font-bold text-center">
+                        </div>
+                        <div
+                            class="p-3 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-200 dark:border-slate-700 text-xs">
+                            <span class="text-slate-500">Sisa Stok Gudang:</span> <b id="outAvailableStock"
+                                class="text-slate-800 dark:text-white text-sm">0</b>
+                        </div>
+                    </div>
+
+                    <div id="approvalWarningBox"
+                        class="hidden p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700 rounded-lg text-xs text-amber-800 dark:text-amber-300 font-bold">
+                        ⚠️ Nilai transaksi melebihi Rp 1.000.000. Pengajuan akan masuk status "Menunggu Approval Bos"
+                        sebelum stok dipotong.
+                    </div>
+
+                    <div>
+                        <label
+                            class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">{{ __('Keterangan') }}</label>
+                        <textarea name="reason" required rows="2" placeholder="{{ __('Catatan detail pengeluaran barang...') }}"
+                            class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 resize-none"></textarea>
+                    </div>
+
+                    <div class="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
+                        <button type="button" onclick="closeStockOutModal()"
+                            class="px-5 py-2.5 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg font-bold">{{ __('Batal') }}</button>
+                        <button type="submit"
+                            class="bg-rose-600 hover:bg-rose-700 text-white px-6 py-2.5 rounded-lg font-bold flex items-center gap-2 shadow-md">
+                            <i data-feather="save" class="w-4 h-4"></i> {{ __('Simpan Barang Keluar') }}
                         </button>
                     </div>
                 </form>
@@ -3406,7 +3732,7 @@
         });
 
         document.addEventListener("DOMContentLoaded", function() {
-            @if(session('success'))
+            @if (session('success'))
                 Swal.fire({
                     icon: 'success',
                     title: @json(__('Berhasil!')),
@@ -3418,7 +3744,7 @@
                 });
             @endif
 
-            @if(session('error'))
+            @if (session('error'))
                 Swal.fire({
                     icon: 'error',
                     title: @json(__('Aksi Gagal!')),
@@ -3441,10 +3767,13 @@
                 showCancelButton: true,
                 confirmButtonColor: '#ef4444',
                 cancelButtonColor: '#64748b',
-                confirmButtonText: '<i data-feather="trash-2" class="w-4 h-4 inline mr-1"></i> ' + @json(__('Ya, Batalkan!')),
+                confirmButtonText: '<i data-feather="trash-2" class="w-4 h-4 inline mr-1"></i> ' +
+                    @json(__('Ya, Batalkan!')),
                 cancelButtonText: @json(__('Kembali')),
                 reverseButtons: true,
-                didOpen: () => { if (typeof feather !== 'undefined') feather.replace(); }
+                didOpen: () => {
+                    if (typeof feather !== 'undefined') feather.replace();
+                }
             }).then((result) => {
                 if (result.isConfirmed) {
                     Swal.fire({
@@ -3452,7 +3781,9 @@
                         text: @json(__('Melakukan rollback stok dan menghapus jurnal...')),
                         allowOutsideClick: false,
                         showConfirmButton: false,
-                        didOpen: () => { Swal.showLoading(); }
+                        didOpen: () => {
+                            Swal.showLoading();
+                        }
                     });
                     form.submit();
                 }
@@ -3461,14 +3792,16 @@
 
         ['invForm', 'transferForm'].forEach(formId => {
             const form = document.getElementById(formId);
-            if(form) {
+            if (form) {
                 form.addEventListener('submit', function() {
                     Swal.fire({
                         title: @json(__('Menyimpan Data...')),
                         text: @json(__('Sistem sedang memproses transaksi dan mutasi gudang.')),
                         allowOutsideClick: false,
                         showConfirmButton: false,
-                        didOpen: () => { Swal.showLoading(); }
+                        didOpen: () => {
+                            Swal.showLoading();
+                        }
                     });
                 });
             }
@@ -3518,7 +3851,9 @@
             const formData = new FormData(form);
 
             btn.disabled = true;
-            btn.innerHTML = '<i class="w-4 h-4 animate-spin border-2 border-white border-t-transparent rounded-full inline-block mr-2"></i> ' + @json(__('Menyimpan...'));
+            btn.innerHTML =
+                '<i class="w-4 h-4 animate-spin border-2 border-white border-t-transparent rounded-full inline-block mr-2"></i> ' +
+                @json(__('Menyimpan...'));
 
             try {
                 const response = await fetch("{{ route('warehouses.store') }}", {
@@ -3534,19 +3869,19 @@
                 if (response.ok && result.success) {
                     ['inpWarehouse', 'transferFromWarehouse', 'transferToWarehouse'].forEach(id => {
                         const dropdown = document.getElementById(id);
-                        if(dropdown) {
+                        if (dropdown) {
                             if (dropdown.tomselect) {
                                 dropdown.tomselect.addOption({
                                     value: result.warehouse.id,
                                     text: `[${result.warehouse.code}] ${result.warehouse.name}`
                                 });
-                                if(id === 'inpWarehouse') dropdown.tomselect.setValue(result.warehouse.id);
+                                if (id === 'inpWarehouse') dropdown.tomselect.setValue(result.warehouse.id);
                             } else {
                                 const newOption = document.createElement("option");
                                 newOption.value = result.warehouse.id;
                                 newOption.text = `[${result.warehouse.code}] ${result.warehouse.name}`;
                                 dropdown.add(newOption);
-                                if(id === 'inpWarehouse') dropdown.value = result.warehouse.id;
+                                if (id === 'inpWarehouse') dropdown.value = result.warehouse.id;
                             }
                         }
                     });
@@ -3598,11 +3933,11 @@
                 document.getElementById('inpDate').value = adj.date.split(' ')[0];
 
                 let whSelect = document.getElementById('inpWarehouse');
-                if(whSelect.tomselect) whSelect.tomselect.setValue(adj.warehouse_id);
+                if (whSelect.tomselect) whSelect.tomselect.setValue(adj.warehouse_id);
                 else whSelect.value = adj.warehouse_id;
 
                 let prSelect = document.getElementById('inpProduct');
-                if(prSelect.tomselect) prSelect.tomselect.setValue(adj.product_sku);
+                if (prSelect.tomselect) prSelect.tomselect.setValue(adj.product_sku);
                 else prSelect.value = adj.product_sku;
 
                 document.getElementById('inpType').value = adj.type;
@@ -3617,10 +3952,12 @@
                 document.getElementById('invFormMethod').value = "POST";
                 form.action = "{{ route('inventory.adjust') }}";
                 form.reset();
-                document.getElementById('inpDate').value = '{{ date("Y-m-d") }}';
+                document.getElementById('inpDate').value = '{{ date('Y-m-d') }}';
 
-                if(document.getElementById('inpWarehouse').tomselect) document.getElementById('inpWarehouse').tomselect.clear();
-                if(document.getElementById('inpProduct').tomselect) document.getElementById('inpProduct').tomselect.clear();
+                if (document.getElementById('inpWarehouse').tomselect) document.getElementById('inpWarehouse').tomselect
+                    .clear();
+                if (document.getElementById('inpProduct').tomselect) document.getElementById('inpProduct').tomselect
+                    .clear();
             }
 
             modal.classList.remove('hidden');
@@ -3635,7 +3972,9 @@
             const content = document.getElementById('invModalContent');
             content.classList.remove('scale-100');
             content.classList.add('scale-95');
-            setTimeout(() => { modal.classList.add('hidden'); }, 150);
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 150);
         }
 
         function openEditInvModal(adj) {
@@ -3658,7 +3997,9 @@
             const content = document.getElementById('editInvModalContent');
             content.classList.remove('scale-100');
             content.classList.add('scale-95');
-            setTimeout(() => { modal.classList.add('hidden'); }, 150);
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 150);
         }
 
         function openTransferModal() {
@@ -3667,9 +4008,12 @@
             const content = document.getElementById('transferModalContent');
 
             form.reset();
-            if(document.getElementById('transferFromWarehouse').tomselect) document.getElementById('transferFromWarehouse').tomselect.clear();
-            if(document.getElementById('transferToWarehouse').tomselect) document.getElementById('transferToWarehouse').tomselect.clear();
-            if(document.getElementById('transferProduct').tomselect) document.getElementById('transferProduct').tomselect.clear();
+            if (document.getElementById('transferFromWarehouse').tomselect) document.getElementById('transferFromWarehouse')
+                .tomselect.clear();
+            if (document.getElementById('transferToWarehouse').tomselect) document.getElementById('transferToWarehouse')
+                .tomselect.clear();
+            if (document.getElementById('transferProduct').tomselect) document.getElementById('transferProduct').tomselect
+                .clear();
 
             modal.classList.remove('hidden');
             setTimeout(() => {
@@ -3681,6 +4025,72 @@
         function closeTransferModal() {
             const modal = document.getElementById('transferModal');
             const content = document.getElementById('transferModalContent');
+            content.classList.remove('scale-100');
+            content.classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 150);
+        }
+
+        let currentOutHpp = 0;
+
+        async function fetchOpnameSystemStock() {
+            const wh = document.getElementById('inpWarehouse')?.value;
+            const sku = document.getElementById('inpProduct')?.value;
+            if (!wh || !sku) return;
+
+            const res = await fetch(`{{ route('inventory.getStock') }}?warehouse_id=${wh}&product_sku=${encodeURIComponent(sku)}`);
+            const data = await res.json();
+            document.getElementById('inpSystemStock').value = data.stock;
+            calcOpnameDiff();
+        }
+
+        function calcOpnameDiff() {
+            const sys = parseInt(document.getElementById('inpSystemStock')?.value || 0, 10);
+            const phy = parseInt(document.getElementById('inpPhysicalStock')?.value || 0, 10);
+            const diff = phy - sys;
+            const diffEl = document.getElementById('inpDiffPreview');
+            if (!diffEl) return;
+
+            diffEl.value = (diff > 0 ? '+' : '') + diff;
+            diffEl.className = 'w-full border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 rounded-lg p-2.5 text-center font-black ' +
+                (diff > 0 ? 'text-emerald-600' : (diff < 0 ? 'text-red-600' : 'text-slate-500'));
+        }
+
+        document.getElementById('inpWarehouse')?.addEventListener('change', fetchOpnameSystemStock);
+        document.getElementById('inpProduct')?.addEventListener('change', fetchOpnameSystemStock);
+
+        async function fetchOutStockInfo() {
+            const wh = document.getElementById('outWarehouse')?.value;
+            const sku = document.getElementById('outProduct')?.value;
+            if (!wh || !sku) return;
+
+            const res = await fetch(`{{ route('inventory.getStock') }}?warehouse_id=${wh}&product_sku=${encodeURIComponent(sku)}`);
+            const data = await res.json();
+            document.getElementById('outAvailableStock').innerText = `${data.stock} ${data.unit}`;
+            currentOutHpp = data.hpp || 0;
+            checkApprovalWarning();
+        }
+
+        function checkApprovalWarning() {
+            const qty = parseInt(document.getElementById('outQty')?.value || 0, 10);
+            const estValue = qty * currentOutHpp;
+            document.getElementById('approvalWarningBox')?.classList.toggle('hidden', estValue <= 1000000);
+        }
+
+        function openStockOutModal() {
+            const modal = document.getElementById('stockOutModal');
+            const content = document.getElementById('stockOutModalContent');
+            document.getElementById('stockOutForm').reset();
+            document.getElementById('outAvailableStock').innerText = '0';
+            document.getElementById('approvalWarningBox').classList.add('hidden');
+            modal.classList.remove('hidden');
+            setTimeout(() => { content.classList.remove('scale-95'); content.classList.add('scale-100'); }, 10);
+        }
+
+        function closeStockOutModal() {
+            const modal = document.getElementById('stockOutModal');
+            const content = document.getElementById('stockOutModalContent');
             content.classList.remove('scale-100');
             content.classList.add('scale-95');
             setTimeout(() => { modal.classList.add('hidden'); }, 150);

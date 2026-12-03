@@ -800,25 +800,63 @@ use Illuminate\Http\Request;
 
 class ProductController extends Controller
 {
+    // Helper untuk generate auto-SKU: BRG001, BRG002, dst.
+    private function generateNextSku(): string
+    {
+        $last = Product::withTrashed()
+            ->where('sku', 'LIKE', 'BRG%')
+            ->orderByRaw('LENGTH(sku) DESC, sku DESC')
+            ->first();
+
+        $nextNumber = 1;
+        if ($last && preg_match('/^BRG(\d+)$/i', $last->sku, $matches)) {
+            $nextNumber = intval($matches[1]) + 1;
+        } else {
+            $nextNumber = Product::withTrashed()->count() + 1;
+        }
+
+        return 'BRG' . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
+    }
+
     // Menampilkan halaman daftar produk beserta fitur Pencarian
+    // public function index(Request $request)
+    // {
+    //     $search = $request->query('search');
+
+    //     // Tarik data produk & jumlahkan stok dari relasi gudang
+    //     $query = Product::withSum('stocks as total_stock', 'quantity');
+
+    //     // Jika user mengetikkan kata kunci pencarian
+    //     if ($search) {
+    //         $query->where('name', 'LIKE', '%' . $search . '%')
+    //               ->orWhere('sku', 'LIKE', '%' . $search . '%')
+    //               ->orWhere('category', 'LIKE', '%' . $search . '%');
+    //     }
+
+    //     $products = $query->orderBy('id', 'desc')->get();
+    //     $categories = Category::orderBy('name', 'asc')->get();
+
+    //     return view('products.index', compact('products', 'categories', 'search'));
+    // }
+
     public function index(Request $request)
     {
         $search = $request->query('search');
-
-        // Tarik data produk & jumlahkan stok dari relasi gudang
         $query = Product::withSum('stocks as total_stock', 'quantity');
 
-        // Jika user mengetikkan kata kunci pencarian
         if ($search) {
-            $query->where('name', 'LIKE', '%' . $search . '%')
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'LIKE', '%' . $search . '%')
                   ->orWhere('sku', 'LIKE', '%' . $search . '%')
                   ->orWhere('category', 'LIKE', '%' . $search . '%');
+            });
         }
 
         $products = $query->orderBy('id', 'desc')->get();
         $categories = Category::orderBy('name', 'asc')->get();
+        $nextSku = $this->generateNextSku();
 
-        return view('products.index', compact('products', 'categories', 'search'));
+        return view('products.index', compact('products', 'categories', 'search', 'nextSku'));
     }
 
     // Menampilkan detail riwayat produk (Buku Besar Kartu Stok)
@@ -851,21 +889,50 @@ class ProductController extends Controller
     }
 
     // Menyimpan produk baru
+    // public function store(Request $request)
+    // {
+    //     $validated = $request->validate([
+    //         'sku'      => 'required|string|max:50|unique:products,sku',
+    //         'name'     => 'required|string|max:150',
+    //         'category' => 'nullable|string|max:50',
+    //         'unit'     => 'nullable|string|max:20',
+    //     ]);
+
+    //     try {
+    //         // Default nilai awal untuk harga dan stok adalah 0
+    //         $validated['buy_price'] = 0;
+    //         $validated['sell_price'] = 0;
+    //         $validated['hpp'] = 0;
+    //         $validated['stock'] = 0;
+
+    //         Product::create($validated);
+    //         return redirect()->route('products.index')->with('success', 'Master Produk berhasil ditambahkan.');
+    //     } catch (\Exception $e) {
+    //         return redirect()->back()->withInput()->with('error', 'Gagal menyimpan produk. Pastikan SKU unik.');
+    //     }
+    // }
+
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'sku'      => 'required|string|max:50|unique:products,sku',
-            'name'     => 'required|string|max:150',
-            'category' => 'nullable|string|max:50',
-            'unit'     => 'nullable|string|max:20',
+            'sku'       => 'required|string|max:50|unique:products,sku',
+            'name'      => 'required|string|max:150',
+            'category'  => 'nullable|string|max:50',
+            'unit'      => 'nullable|string|max:20',
+            'min_stock' => 'nullable|integer|min:0',
+            'image'     => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
         try {
-            // Default nilai awal untuk harga dan stok adalah 0
             $validated['buy_price'] = 0;
             $validated['sell_price'] = 0;
             $validated['hpp'] = 0;
             $validated['stock'] = 0;
+            $validated['min_stock'] = $validated['min_stock'] ?? 0;
+
+            if ($request->hasFile('image')) {
+                $validated['image'] = $request->file('image')->store('products', 'public');
+            }
 
             Product::create($validated);
             return redirect()->route('products.index')->with('success', 'Master Produk berhasil ditambahkan.');
@@ -875,18 +942,48 @@ class ProductController extends Controller
     }
 
     // Memperbarui data produk
+    // public function update(Request $request, $id)
+    // {
+    //     $product = Product::findOrFail($id);
+
+    //     $validated = $request->validate([
+    //         'sku'      => 'required|string|max:50|unique:products,sku,' . $product->id,
+    //         'name'     => 'required|string|max:150',
+    //         'category' => 'nullable|string|max:50',
+    //         'unit'     => 'nullable|string|max:20',
+    //     ]);
+
+    //     try {
+    //         $product->update($validated);
+    //         return redirect()->route('products.index')->with('success', 'Master Produk berhasil diperbarui.');
+    //     } catch (\Exception $e) {
+    //         return redirect()->back()->withInput()->with('error', 'Gagal mengupdate produk.');
+    //     }
+    // }
+
     public function update(Request $request, $id)
     {
         $product = Product::findOrFail($id);
 
         $validated = $request->validate([
-            'sku'      => 'required|string|max:50|unique:products,sku,' . $product->id,
-            'name'     => 'required|string|max:150',
-            'category' => 'nullable|string|max:50',
-            'unit'     => 'nullable|string|max:20',
+            'sku'       => 'required|string|max:50|unique:products,sku,' . $product->id,
+            'name'      => 'required|string|max:150',
+            'category'  => 'nullable|string|max:50',
+            'unit'      => 'nullable|string|max:20',
+            'min_stock' => 'nullable|integer|min:0',
+            'image'     => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
         try {
+            $validated['min_stock'] = $validated['min_stock'] ?? 0;
+
+            if ($request->hasFile('image')) {
+                if ($product->image && \Illuminate\Support\Facades\Storage::disk('public')->exists($product->image)) {
+                    \Illuminate\Support\Facades\Storage::disk('public')->delete($product->image);
+                }
+                $validated['image'] = $request->file('image')->store('products', 'public');
+            }
+
             $product->update($validated);
             return redirect()->route('products.index')->with('success', 'Master Produk berhasil diperbarui.');
         } catch (\Exception $e) {
