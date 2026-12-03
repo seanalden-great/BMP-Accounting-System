@@ -1051,6 +1051,22 @@
 
     <div class="space-y-6 pb-10">
         <!-- HEADER -->
+        {{-- <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
+                    @if ($isProfitLoss)
+                        <i data-feather="bar-chart-2" class="text-blue-600 dark:text-blue-400 w-8 h-8"></i> {{ __('Laporan Laba Rugi') }}
+                    @elseif ($isBalanceSheet)
+                        <i data-feather="minimize-2" class="text-emerald-600 dark:text-emerald-400 w-8 h-8"></i> {{ __('Neraca Keuangan (Balance Sheet)') }}
+                    @elseif ($isCashFlow)
+                        <i data-feather="activity" class="text-purple-600 dark:text-purple-400 w-8 h-8"></i> {{ __('Laporan Arus Kas (Cash Flow)') }}
+                    @endif
+                </h1>
+                <p class="text-slate-500 dark:text-slate-400 mt-1 transition-colors">PT Berlianmandiri Perkasa</p>
+            </div>
+        </div> --}}
+
+        <!-- HEADER -->
         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
             <div>
                 <h1 class="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
@@ -1063,6 +1079,17 @@
                     @endif
                 </h1>
                 <p class="text-slate-500 dark:text-slate-400 mt-1 transition-colors">PT Berlianmandiri Perkasa</p>
+            </div>
+
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+                <a href="{{ route('reports.export', ['type' => $reportType, 'format' => 'excel']) }}" data-turbo="false"
+                    class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-colors">
+                    <i data-feather="download" class="w-4 h-4"></i> {{ __('Unduh Excel') }}
+                </a>
+                <a href="{{ route('reports.export', ['type' => $reportType, 'format' => 'pdf']) }}" target="_blank" data-turbo="false"
+                    class="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-colors">
+                    <i data-feather="printer" class="w-4 h-4"></i> {{ __('Cetak PDF') }}
+                </a>
             </div>
         </div>
 
@@ -1188,7 +1215,8 @@
                         </div>
                     </div>
 
-                    @php $isBalanced = $totalAssets === $liabilitiesAndEquity; @endphp
+                    {{-- @php $isBalanced = $totalAssets === $liabilitiesAndEquity; @endphp --}}
+                    @php $isBalanced = round($totalAssets, 2) === round($liabilitiesAndEquity, 2); @endphp
                     <div class="flex justify-between py-4 border-t-2 border-slate-800 dark:border-slate-500 font-black text-lg bg-slate-50 dark:bg-slate-700/50 px-3 rounded-b mt-6 text-slate-800 dark:text-white transition-colors">
                         <span>{{ __('TOTAL PASIVA') }}</span>
                         <span class="{{ $isBalanced ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-400' }}" title="{{ !$isBalanced ? __('Terdapat selisih saldo yang belum seimbang!') : '' }}">

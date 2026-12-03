@@ -178,6 +178,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/journals', [JournalController::class, 'index'])->name('journals.index');
     Route::post('/journals', [JournalController::class, 'store'])->name('journals.store');
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+    Route::get('/reports/export', [ReportController::class, 'export'])->name('reports.export');
 
     // Transaksi Pembelian Khusus
     Route::post('purchases/{id}/receive', [PurchaseController::class, 'receive'])->name('purchases.receive');
