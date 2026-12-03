@@ -2246,13 +2246,23 @@ class PurchaseController extends Controller
                 return redirect()->back()->with('error', 'Akun Hutang Usaha (awalan 3) atau Akun Bank tidak valid di sistem');
             }
 
+            // $journalCode = $this->generateDocNumber('PI', $validated['due_date']);
+
+            // $purchase->update([
+            //     'status'               => 'Tagihan',
+            //     'due_date'             => $validated['due_date'],
+            //     'payment_account_code' => $validated['payment_account'],
+            //     'notes'                => trim($purchase->notes . "\n[Lunas] Tagihan dibayar dengan nomor: " . $journalCode)
+            // ]);
+
+            $paymentDate = Carbon::parse($validated['due_date']);
             $journalCode = $this->generateDocNumber('PI', $validated['due_date']);
 
             $purchase->update([
                 'status'               => 'Tagihan',
                 'due_date'             => $validated['due_date'],
                 'payment_account_code' => $validated['payment_account'],
-                'notes'                => trim($purchase->notes . "\n[Lunas] Tagihan dibayar dengan nomor: " . $journalCode)
+                'notes'                => trim($purchase->notes . "\n[Lunas tgl " . $paymentDate->format('d/m/Y') . "] Tagihan dibayar dengan nomor: " . $journalCode)
             ]);
 
             $journal = Journal::create([
@@ -2275,7 +2285,8 @@ class PurchaseController extends Controller
             ]);
 
             DB::commit();
-            return redirect()->back()->with('success', 'Tagihan Pembelian lunas dengan nomor ' . $journalCode . '. Saldo Hutang telah ditutup dari Bank.');
+            // return redirect()->back()->with('success', 'Tagihan Pembelian lunas dengan nomor ' . $journalCode . '. Saldo Hutang telah ditutup dari Bank.');
+            return redirect()->back()->with('success', 'Tagihan Pembelian lunas untuk tanggal ' . $paymentDate->format('d/m/Y') . ' dengan nomor ' . $journalCode . '.');
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()->back()->with('error', 'Gagal membuat tagihan & jurnal');
@@ -2291,10 +2302,18 @@ class PurchaseController extends Controller
         return view('purchases.delivery', compact('deliveries', 'pendingOrders', 'warehouses'));
     }
 
+    // public function showBills()
+    // {
+    //     $bills = Purchase::with(['contact', 'paymentAccount'])->where('status', 'Tagihan')->orderBy('date', 'desc')->get();
+    //     $readyDeliveries = Purchase::with(['contact', 'items.product'])->where('status', 'Pengiriman')->get();
+    //     $banks = Account::where(function($query) { $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%'); })->where('is_header', false)->get();
+    //     return view('purchases.bill', compact('bills', 'readyDeliveries', 'banks'));
+    // }
+
     public function showBills()
     {
-        $bills = Purchase::with(['contact', 'paymentAccount'])->where('status', 'Tagihan')->orderBy('date', 'desc')->get();
-        $readyDeliveries = Purchase::with(['contact', 'items.product'])->where('status', 'Pengiriman')->get();
+        $bills = Purchase::with(['contact', 'paymentAccount', 'items.product'])->where('status', 'Tagihan')->orderBy('due_date', 'desc')->get();
+        $readyDeliveries = Purchase::with(['contact', 'items.product'])->where('status', 'Pengiriman')->orderBy('due_date', 'asc')->get();
         $banks = Account::where(function($query) { $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%'); })->where('is_header', false)->get();
         return view('purchases.bill', compact('bills', 'readyDeliveries', 'banks'));
     }

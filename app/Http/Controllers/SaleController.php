@@ -2663,9 +2663,59 @@ class SaleController extends Controller
         }
     }
 
+    // public function invoice(Request $request, $id)
+    // {
+    //     $validated = $request->validate([
+    //         'payment_account' => 'required|exists:accounts,code',
+    //     ]);
+
+    //     DB::beginTransaction();
+
+    //     try {
+    //         $sale = Sale::with('items')->findOrFail($id);
+
+    //         if ($sale->status != 'Pengiriman') {
+    //             return redirect()->back()->with('error', 'Hanya dokumen berstatus Pengiriman yang dapat dilunasi');
+    //         }
+
+    //         $bankAcc = Account::where('code', $validated['payment_account'])->where('is_header', false)->first();
+    //         $arAcc   = Account::where('code', 'LIKE', '12%')->where('is_header', false)->first();
+
+    //         if (!$bankAcc || !$arAcc) {
+    //             DB::rollBack();
+    //             return redirect()->back()->with('error', 'Akun Kas/Bank atau Akun Piutang Usaha (12%) tidak ditemukan di CoA');
+    //         }
+
+    //         $now = Carbon::now();
+    //         $journalCode = $this->generateDocNumber('GKP', $now);
+
+    //         $sale->update([
+    //             'status'               => 'Tagihan',
+    //             'payment_account_code' => $validated['payment_account'],
+    //             'notes'                => trim($sale->notes . "\n[Lunas] Diterbitkan Invoice Nomor: " . $journalCode)
+    //         ]);
+
+    //         $j1 = Journal::create([
+    //             'date'         => $now,
+    //             'description'  => "Pelunasan Piutang SO #" . $sale->id . " - Invoice: " . $journalCode,
+    //             'reference_no' => $journalCode,
+    //         ]);
+
+    //         JournalEntry::create(['journal_id' => $j1->id, 'account_code' => $bankAcc->code, 'debit' => $sale->total, 'credit' => 0]);
+    //         JournalEntry::create(['journal_id' => $j1->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $sale->total]);
+
+    //         DB::commit();
+    //         return redirect()->back()->with('success', 'Pembayaran berhasil! Invoice bernomor ' . $journalCode . ' telah diterbitkan.');
+    //     } catch (\Exception $e) {
+    //         DB::rollBack();
+    //         return redirect()->back()->with('error', 'Gagal memproses Invoice');
+    //     }
+    // }
+
     public function invoice(Request $request, $id)
     {
         $validated = $request->validate([
+            'due_date'        => 'required|date',
             'payment_account' => 'required|exists:accounts,code',
         ]);
 
@@ -2686,17 +2736,18 @@ class SaleController extends Controller
                 return redirect()->back()->with('error', 'Akun Kas/Bank atau Akun Piutang Usaha (12%) tidak ditemukan di CoA');
             }
 
-            $now = Carbon::now();
-            $journalCode = $this->generateDocNumber('GKP', $now);
+            $paymentDate = Carbon::parse($validated['due_date']);
+            $journalCode = $this->generateDocNumber('GKP', $validated['due_date']);
 
             $sale->update([
                 'status'               => 'Tagihan',
+                'due_date'             => $validated['due_date'],
                 'payment_account_code' => $validated['payment_account'],
-                'notes'                => trim($sale->notes . "\n[Lunas] Diterbitkan Invoice Nomor: " . $journalCode)
+                'notes'                => trim($sale->notes . "\n[Lunas tgl " . $paymentDate->format('d/m/Y') . "] Diterbitkan Invoice Nomor: " . $journalCode)
             ]);
 
             $j1 = Journal::create([
-                'date'         => $now,
+                'date'         => $validated['due_date'],
                 'description'  => "Pelunasan Piutang SO #" . $sale->id . " - Invoice: " . $journalCode,
                 'reference_no' => $journalCode,
             ]);
@@ -2705,7 +2756,7 @@ class SaleController extends Controller
             JournalEntry::create(['journal_id' => $j1->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $sale->total]);
 
             DB::commit();
-            return redirect()->back()->with('success', 'Pembayaran berhasil! Invoice bernomor ' . $journalCode . ' telah diterbitkan.');
+            return redirect()->back()->with('success', 'Pembayaran berhasil dicatat untuk tanggal ' . $paymentDate->format('d/m/Y') . '! Invoice bernomor ' . $journalCode . ' telah diterbitkan.');
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()->back()->with('error', 'Gagal memproses Invoice');
@@ -2719,10 +2770,18 @@ class SaleController extends Controller
         return view('sales.delivery', compact('deliveries', 'pendingOrders'));
     }
 
+    // public function showInvoices()
+    // {
+    //     $invoices = Sale::with(['contact', 'paymentAccount'])->where('status', 'Tagihan')->orderBy('date', 'desc')->get();
+    //     $readyDeliveries = Sale::with(['contact', 'items.product'])->where('status', 'Pengiriman')->get();
+    //     $banks = Account::where(function($query) { $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%'); })->where('is_header', false)->get();
+    //     return view('sales.invoice', compact('invoices', 'readyDeliveries', 'banks'));
+    // }
+
     public function showInvoices()
     {
-        $invoices = Sale::with(['contact', 'paymentAccount'])->where('status', 'Tagihan')->orderBy('date', 'desc')->get();
-        $readyDeliveries = Sale::with(['contact', 'items.product'])->where('status', 'Pengiriman')->get();
+        $invoices = Sale::with(['contact', 'paymentAccount', 'items.product'])->where('status', 'Tagihan')->orderBy('due_date', 'desc')->get();
+        $readyDeliveries = Sale::with(['contact', 'items.product'])->where('status', 'Pengiriman')->orderBy('due_date', 'asc')->get();
         $banks = Account::where(function($query) { $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%'); })->where('is_header', false)->get();
         return view('sales.invoice', compact('invoices', 'readyDeliveries', 'banks'));
     }

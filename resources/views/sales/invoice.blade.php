@@ -1093,7 +1093,7 @@
     </div>
 
     <!-- Tabel Tagihan (Piutang Menunggak & Lunas) -->
-    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+    {{-- <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse min-w-[800px]">
                 <thead class="bg-slate-50 dark:bg-slate-800/50 border-b dark:border-slate-700 transition-colors">
@@ -1107,11 +1107,81 @@
                     </tr>
                 </thead>
                 <tbody>
+                    @foreach($readyDeliveries as $so)
+                    <tr data-status="unpaid" class="invoice-row border-b dark:border-slate-700 bg-amber-50/40 dark:bg-amber-900/10 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors">
+                        <td class="p-4 font-bold text-sm text-slate-800 dark:text-white">{{ $so->reference_no ?: 'SO #'.$so->id }}</td>
+                        <td class="p-4 font-bold text-sm text-rose-700 dark:text-rose-400">{{ $so->contact->name ?? '-' }}</td>
+                        <td class="p-4 text-sm italic text-slate-400 dark:text-slate-500">Menunggu Pembayaran</td>
+                        <td class="p-4 font-black text-sm text-amber-700 dark:text-amber-400 text-right">Rp {{ number_format($so->total, 0, ',', '.') }}</td>
+                        <td class="p-4 text-center">
+                            <span class="px-3 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800/30 rounded-full text-xs font-bold">Belum Dibayar</span>
+                        </td>
+                        <td class="p-4 text-center">
+                            <div class="flex items-center justify-center gap-1.5">
+                                @if(\App\Models\CompanySetting::canAction('U', 'Penjualan'))
+                                <button onclick="openInvoiceModal({{ $so->id }})" class="bg-rose-600 hover:bg-rose-700 dark:bg-rose-500 dark:hover:bg-rose-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 shadow-sm transition-colors" title="Bayar Tagihan Ini">
+                                    <i data-feather="dollar-sign" class="w-3.5 h-3.5"></i> Bayar
+                                </button>
+                                @endif
+                                <button onclick="openDetailModal({{ $so->id }})" class="text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 p-2 rounded-lg transition-colors border border-transparent hover:border-rose-200 dark:hover:border-rose-800 shadow-sm" title="Lihat Detail Barang">
+                                    <i data-feather="eye" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                    @endforeach
+
+                    @foreach($invoices as $inv)
+                    <tr data-status="paid" class="invoice-row border-b dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                        <td class="p-4 font-bold text-sm text-slate-800 dark:text-white">{{ $inv->reference_no ?: 'SO #'.$inv->id }}</td>
+                        <td class="p-4 font-bold text-sm text-rose-700 dark:text-rose-400">{{ $inv->contact->name ?? '-' }}</td>
+                        <td class="p-4 font-bold text-sm text-slate-600 dark:text-slate-400">{{ $inv->paymentAccount->name ?? 'Tidak Tercatat' }}</td>
+                        <td class="p-4 font-black text-sm text-slate-800 dark:text-white text-right">Rp {{ number_format($inv->total, 0, ',', '.') }}</td>
+                        <td class="p-4 text-center">
+                            <span class="px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 border border-green-200 dark:border-green-800/30 rounded-full text-xs font-bold">Lunas</span>
+                        </td>
+                        <td class="p-4 text-center">
+                            <button onclick="openDetailModal({{ $inv->id }})" class="text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 p-2 rounded-lg transition-colors border border-transparent hover:border-rose-200 dark:hover:border-rose-800 shadow-sm" title="Lihat Detail Barang">
+                                <i data-feather="eye" class="w-4 h-4"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    @endforeach
+
+                    <tr id="emptyFilterRow" class="{{ ($readyDeliveries->isEmpty() && $invoices->isEmpty()) ? '' : 'hidden' }}">
+                        <td colspan="6" id="emptyFilterText" class="p-10 text-center text-slate-500 dark:text-slate-400">
+                            Belum ada data piutang menunggak maupun invoice penjualan yang lunas.
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div> --}}
+
+    <!-- Tabel Tagihan (Piutang Menunggak & Lunas) -->
+    <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[850px]">
+                <thead class="bg-slate-50 dark:bg-slate-800/50 border-b dark:border-slate-700 transition-colors">
+                    <tr>
+                        <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">No. Referensi</th>
+                        <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Pelanggan</th>
+                        <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Tgl Lunas / Tempo</th>
+                        <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Bank Penerima</th>
+                        <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-right">Total Tagihan</th>
+                        <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-center">Status</th>
+                        <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-center">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
                     {{-- 1. PIUTANG MENUNGGAK / BELUM DIBAYAR --}}
                     @foreach($readyDeliveries as $so)
                     <tr data-status="unpaid" class="invoice-row border-b dark:border-slate-700 bg-amber-50/40 dark:bg-amber-900/10 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors">
                         <td class="p-4 font-bold text-sm text-slate-800 dark:text-white">{{ $so->reference_no ?: 'SO #'.$so->id }}</td>
                         <td class="p-4 font-bold text-sm text-rose-700 dark:text-rose-400">{{ $so->contact->name ?? '-' }}</td>
+                        <td class="p-4 text-sm italic text-slate-400 dark:text-slate-500">
+                            {{ $so->due_date ? 'Tempo: ' . \Carbon\Carbon::parse($so->due_date)->format('d/m/Y') : '-' }}
+                        </td>
                         <td class="p-4 text-sm italic text-slate-400 dark:text-slate-500">Menunggu Pembayaran</td>
                         <td class="p-4 font-black text-sm text-amber-700 dark:text-amber-400 text-right">Rp {{ number_format($so->total, 0, ',', '.') }}</td>
                         <td class="p-4 text-center">
@@ -1137,6 +1207,9 @@
                     <tr data-status="paid" class="invoice-row border-b dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
                         <td class="p-4 font-bold text-sm text-slate-800 dark:text-white">{{ $inv->reference_no ?: 'SO #'.$inv->id }}</td>
                         <td class="p-4 font-bold text-sm text-rose-700 dark:text-rose-400">{{ $inv->contact->name ?? '-' }}</td>
+                        <td class="p-4 text-sm font-medium text-slate-700 dark:text-slate-300">
+                            {{ $inv->due_date ? \Carbon\Carbon::parse($inv->due_date)->format('d/m/Y') : '-' }}
+                        </td>
                         <td class="p-4 font-bold text-sm text-slate-600 dark:text-slate-400">{{ $inv->paymentAccount->name ?? 'Tidak Tercatat' }}</td>
                         <td class="p-4 font-black text-sm text-slate-800 dark:text-white text-right">Rp {{ number_format($inv->total, 0, ',', '.') }}</td>
                         <td class="p-4 text-center">
@@ -1150,9 +1223,9 @@
                     </tr>
                     @endforeach
 
-                    {{-- BARIS KOSONG DINAMIS (MUNCUL SAAT FILTER KOSONG) --}}
+                    {{-- BARIS KOSONG DINAMIS --}}
                     <tr id="emptyFilterRow" class="{{ ($readyDeliveries->isEmpty() && $invoices->isEmpty()) ? '' : 'hidden' }}">
-                        <td colspan="6" id="emptyFilterText" class="p-10 text-center text-slate-500 dark:text-slate-400">
+                        <td colspan="7" id="emptyFilterText" class="p-10 text-center text-slate-500 dark:text-slate-400">
                             Belum ada data piutang menunggak maupun invoice penjualan yang lunas.
                         </td>
                     </tr>
@@ -1217,7 +1290,7 @@
 
             <form action="#" method="POST" id="invForm" class="p-6 space-y-4" onsubmit="confirmPayment(event, this)">
                 @csrf
-                <div class="grid grid-cols-1 gap-5">
+                {{-- <div class="grid grid-cols-1 gap-5">
                     <div>
                         <label class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Pilih Pengiriman Barang (Piutang Menunggak)</label>
                         <select name="so_id" id="soDropdown" required onchange="updateFormAction(this)" class="w-full border border-rose-200 dark:border-rose-800/50 bg-white dark:bg-slate-700 rounded-lg p-3 outline-none focus:ring-2 focus:ring-rose-500 font-semibold text-slate-700 dark:text-slate-200 shadow-sm transition-colors">
@@ -1236,6 +1309,34 @@
                                 <option value="{{ $bank->code }}">[{{ $bank->code }}] {{ $bank->name }}</option>
                             @endforeach
                         </select>
+                    </div>
+                </div> --}}
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Pilih Pengiriman Barang (Piutang Menunggak)</label>
+                        <select name="so_id" id="soDropdown" required onchange="updateFormAction(this)" class="w-full border border-rose-200 dark:border-rose-800/50 bg-white dark:bg-slate-700 rounded-lg p-3 outline-none focus:ring-2 focus:ring-rose-500 font-semibold text-slate-700 dark:text-slate-200 shadow-sm transition-colors">
+                            <option value="" disabled selected>-- Pilih Dokumen Pengiriman Barang --</option>
+                            @foreach($readyDeliveries as $so)
+                                <option value="{{ $so->id }}">[{{ $so->reference_no ?: 'SO #'.$so->id }}] {{ $so->contact->name }} - Rp {{ number_format($so->total, 0, ',', '.') }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Simpan Dana ke Rekening (Kas/Bank)</label>
+                            <select name="payment_account" required class="w-full border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 rounded-lg p-3 outline-none focus:ring-2 focus:ring-rose-500 font-bold text-slate-800 dark:text-slate-200 shadow-sm transition-colors">
+                                <option value="" disabled selected>-- Pilih Rekening Penerima --</option>
+                                @foreach($banks as $bank)
+                                    <option value="{{ $bank->code }}">[{{ $bank->code }}] {{ $bank->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Tanggal Pelunasan</label>
+                            <input type="date" name="due_date" id="invPaymentDate" required value="{{ date('Y-m-d') }}" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-3 outline-none focus:ring-2 focus:ring-rose-500 font-medium shadow-sm transition-colors dark:color-scheme-dark">
+                        </div>
                     </div>
                 </div>
 
@@ -1335,15 +1436,48 @@
     });
 
     // --- SWEETALERT2: KONFIRMASI PELUNASAN ---
+    // function confirmPayment(event, form) {
+    //     event.preventDefault();
+
+    //     const dropdown = document.getElementById('soDropdown');
+    //     const selectedText = dropdown.options[dropdown.selectedIndex].text;
+
+    //     Swal.fire({
+    //         title: 'Terima Pembayaran?',
+    //         html: `Anda akan mencatat pelunasan untuk tagihan:<br><b class="text-rose-700 dark:text-rose-400 mt-2 block">${selectedText}</b><br><span class="text-sm text-slate-500 dark:text-slate-400 font-medium mt-3 block">Sistem akan secara otomatis menyetor dana ke Buku Besar Bank yang dipilih. Lanjutkan?</span>`,
+    //         icon: 'question',
+    //         showCancelButton: true,
+    //         confirmButtonColor: '#e11d48',
+    //         cancelButtonColor: '#64748b',
+    //         confirmButtonText: '<i data-feather="check-circle" class="w-4 h-4 inline mr-1"></i> Ya, Proses Pelunasan',
+    //         cancelButtonText: 'Batal',
+    //         reverseButtons: true,
+    //         didOpen: () => { if (typeof feather !== 'undefined') feather.replace(); }
+    //     }).then((result) => {
+    //         if (result.isConfirmed) {
+    //             Swal.fire({
+    //                 title: 'Mencatat Jurnal Bank...',
+    //                 text: 'Mohon tunggu sebentar, sistem sedang membukukan pendapatan.',
+    //                 allowOutsideClick: false,
+    //                 showConfirmButton: false,
+    //                 didOpen: () => { Swal.showLoading(); }
+    //             });
+    //             form.submit();
+    //         }
+    //     });
+    // }
+
     function confirmPayment(event, form) {
         event.preventDefault();
 
         const dropdown = document.getElementById('soDropdown');
         const selectedText = dropdown.options[dropdown.selectedIndex].text;
+        const rawDate = document.getElementById('invPaymentDate').value;
+        const formattedDate = rawDate ? rawDate.split('-').reverse().join('/') : '-';
 
         Swal.fire({
             title: 'Terima Pembayaran?',
-            html: `Anda akan mencatat pelunasan untuk tagihan:<br><b class="text-rose-700 dark:text-rose-400 mt-2 block">${selectedText}</b><br><span class="text-sm text-slate-500 dark:text-slate-400 font-medium mt-3 block">Sistem akan secara otomatis menyetor dana ke Buku Besar Bank yang dipilih. Lanjutkan?</span>`,
+            html: `Anda akan mencatat pelunasan untuk tagihan:<br><b class="text-rose-700 dark:text-rose-400 mt-2 block">${selectedText}</b><span class="text-sm font-bold text-slate-700 dark:text-slate-200 mt-2 block">Tanggal Pelunasan: ${formattedDate}</span><span class="text-sm text-slate-500 dark:text-slate-400 font-medium mt-2 block">Sistem akan menyetor dana ke Buku Besar Bank sesuai tanggal tersebut. Lanjutkan?</span>`,
             icon: 'question',
             showCancelButton: true,
             confirmButtonColor: '#e11d48',

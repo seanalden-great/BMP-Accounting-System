@@ -1072,7 +1072,7 @@
                         </div>
                         <div>
                             <label class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Tanggal Lunas</label>
-                            <input type="date" name="due_date" required value="{{ date('Y-m-d') }}" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-3 outline-none focus:ring-2 focus:ring-blue-500 font-medium shadow-sm transition-colors dark:color-scheme-dark">
+                            <input type="date" name="due_date" id="billPaymentDate" required value="{{ date('Y-m-d') }}" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-3 outline-none focus:ring-2 focus:ring-blue-500 font-medium shadow-sm transition-colors dark:color-scheme-dark">
                         </div>
                     </div>
                 </div>
@@ -1173,15 +1173,48 @@
     });
 
     // --- SWEETALERT2: KONFIRMASI PELUNASAN ---
+    // function confirmPayment(event, form) {
+    //     event.preventDefault();
+
+    //     const dropdown = document.getElementById('poDropdown');
+    //     const selectedText = dropdown.options[dropdown.selectedIndex].text;
+
+    //     Swal.fire({
+    //         title: 'Keluarkan Uang Kas?',
+    //         html: `Anda akan mencatat pembayaran untuk tagihan:<br><b class="text-blue-700 dark:text-blue-400 mt-2 block">${selectedText}</b><br><span class="text-sm text-slate-500 dark:text-slate-400 font-medium mt-3 block">Sistem akan secara otomatis memotong dana dari Buku Besar Bank/Kas yang dipilih. Lanjutkan?</span>`,
+    //         icon: 'question',
+    //         showCancelButton: true,
+    //         confirmButtonColor: '#2563eb',
+    //         cancelButtonColor: '#64748b',
+    //         confirmButtonText: '<i data-feather="check-circle" class="w-4 h-4 inline mr-1"></i> Ya, Bayar Sekarang',
+    //         cancelButtonText: 'Batal',
+    //         reverseButtons: true,
+    //         didOpen: () => { if (typeof feather !== 'undefined') feather.replace(); }
+    //     }).then((result) => {
+    //         if (result.isConfirmed) {
+    //             Swal.fire({
+    //                 title: 'Mencatat Pengeluaran...',
+    //                 text: 'Mohon tunggu sebentar, sistem sedang membukukan pengeluaran bank.',
+    //                 allowOutsideClick: false,
+    //                 showConfirmButton: false,
+    //                 didOpen: () => { Swal.showLoading(); }
+    //             });
+    //             form.submit();
+    //         }
+    //     });
+    // }
+
     function confirmPayment(event, form) {
         event.preventDefault();
 
         const dropdown = document.getElementById('poDropdown');
         const selectedText = dropdown.options[dropdown.selectedIndex].text;
+        const rawDate = document.getElementById('billPaymentDate').value;
+        const formattedDate = rawDate ? rawDate.split('-').reverse().join('/') : '-';
 
         Swal.fire({
             title: 'Keluarkan Uang Kas?',
-            html: `Anda akan mencatat pembayaran untuk tagihan:<br><b class="text-blue-700 dark:text-blue-400 mt-2 block">${selectedText}</b><br><span class="text-sm text-slate-500 dark:text-slate-400 font-medium mt-3 block">Sistem akan secara otomatis memotong dana dari Buku Besar Bank/Kas yang dipilih. Lanjutkan?</span>`,
+            html: `Anda akan mencatat pembayaran untuk tagihan:<br><b class="text-blue-700 dark:text-blue-400 mt-2 block">${selectedText}</b><span class="text-sm font-bold text-slate-700 dark:text-slate-200 mt-2 block">Tanggal Pelunasan: ${formattedDate}</span><span class="text-sm text-slate-500 dark:text-slate-400 font-medium mt-2 block">Sistem akan memotong dana dari Buku Besar Bank/Kas sesuai tanggal tersebut. Lanjutkan?</span>`,
             icon: 'question',
             showCancelButton: true,
             confirmButtonColor: '#2563eb',
