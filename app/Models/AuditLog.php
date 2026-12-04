@@ -1,25 +1,67 @@
 <?php
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 
 class AuditLog extends Model
 {
-    protected $fillable = ['user_id', 'action', 'module', 'description', 'ip_address'];
+    protected $table = 'audit_logs';
 
-    public function user() {
-        return $this->belongsTo(User::class);
+    protected $fillable = [
+        'user_id',
+        'action',
+        'module',
+        'table_name',
+        'description',
+        'old_data',
+        'new_data',
+        'ip_address',
+    ];
+
+    protected $casts = [
+        'old_data' => 'array',
+        'new_data' => 'array',
+    ];
+
+    // KEAMANAN MUTLAK: Cegah siapa pun mengedit atau menghapus log via Eloquent
+    protected static function booted()
+    {
+        static::updating(function () {
+            return false;
+        });
+
+        static::deleting(function () {
+            return false;
+        });
     }
 
-    // Fungsi canggih agar Anda bisa memanggil: AuditLog::record('HAPUS', 'Produk', 'Menghapus barang X');
-    public static function record($action, $module, $description)
+    public function user()
     {
-        self::create([
-            'user_id'     => auth()->id(),
-            'action'      => $action,
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /**
+     * Catat aktivitas sistem secara otomatis beserta IP & snapshot data.
+     */
+    public static function record(
+        string $action,
+        string $module,
+        string $description,
+        ?string $tableName = null,
+        $oldData = null,
+        $newData = null
+    ) {
+        return self::create([
+            'user_id'     => Auth::id(),
+            'action'      => strtoupper($action),
             'module'      => $module,
+            'table_name'  => $tableName ?? strtolower($module),
             'description' => $description,
-            'ip_address'  => request()->ip()
+            'old_data'    => $oldData,
+            'new_data'    => $newData,
+            'ip_address'  => request()->ip(),
         ]);
     }
 }

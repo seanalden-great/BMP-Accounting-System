@@ -4403,6 +4403,14 @@
                 </div>
             @endif
 
+            @if (in_array(Auth::user()->role ?? '', ['Direktur', 'Developer', 'Admin', 'HEAD/SPV']))
+                <a href="{{ route('audit-logs.index') }}"
+                    class="menu-item flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors {{ request()->routeIs('audit-logs.*') ? 'bg-slate-800 text-indigo-400 font-bold' : 'text-slate-300 hover:bg-slate-800 hover:text-white' }}">
+                    <i data-feather="shield" class="w-5 h-5 shrink-0"></i>
+                    <span class="sidebar-text text-sm">{{ __('Activity Log') }}</span>
+                </a>
+            @endif
+
             @if ($hasAccess('Pengaturan'))
                 <a href="{{ route('settings.index') }}"
                     class="menu-item flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white">

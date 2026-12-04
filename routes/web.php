@@ -100,6 +100,7 @@
 
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\ApprovalController;
+use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ContactController;
@@ -276,7 +277,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/payroll/process', [PayrollController::class, 'processPayroll'])->name('payroll.process');
     Route::get('/payroll/slip/{id}/{employee_id}', [PayrollController::class, 'printSlip'])->name('payroll.printSlip');
 
-    Route::get('/audit-logs', [App\Http\Controllers\AuditLogController::class, 'index'])->name('audit.index');
+    // Route::get('/audit-logs', [App\Http\Controllers\AuditLogController::class, 'index'])->name('audit.index');
+    Route::get('/activity-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
 
     // =========================================================
     // ROUTE BARU: ICS CALENDAR FEED (GOOGLE CALENDAR SYNC)
