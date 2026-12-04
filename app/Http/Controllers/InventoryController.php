@@ -1364,12 +1364,50 @@ class InventoryController extends Controller
     }
 
     // Halaman Khusus Barang Masuk
+    // public function stockInIndex()
+    // {
+    //     $stockIns = StockAdjustment::with(['product', 'warehouse'])
+    //         ->where(function ($q) {
+    //             $q->where('purpose', 'Barang Masuk')
+    //               ->orWhere('reason', 'LIKE', '[MASUK%');
+    //         })
+    //         ->orderBy('date', 'desc')
+    //         ->orderBy('id', 'desc')
+    //         ->get();
+
+    //     $products = Product::orderBy('name', 'asc')->get();
+    //     $warehouses = Warehouse::orderBy('name', 'asc')->get();
+    //     $suppliers = Contact::where('type', 'Supplier')->orderBy('name', 'asc')->get();
+
+    //     return view('inventory.stock_in', compact('stockIns', 'products', 'warehouses', 'suppliers'));
+    // }
+
+    // // Halaman Khusus Barang Keluar
+    // public function stockOutIndex()
+    // {
+    //     $stockOuts = StockAdjustment::with(['product', 'warehouse'])
+    //         ->where(function ($q) {
+    //             $q->whereIn('purpose', ['Produksi', 'Penjualan', 'Rusak'])
+    //               ->orWhere('reason', 'LIKE', '[KELUAR%');
+    //         })
+    //         ->orderBy('date', 'desc')
+    //         ->orderBy('id', 'desc')
+    //         ->get();
+
+    //     $products = Product::orderBy('name', 'asc')->get();
+    //     $warehouses = Warehouse::orderBy('name', 'asc')->get();
+
+    //     return view('inventory.stock_out', compact('stockOuts', 'products', 'warehouses'));
+    // }
+
+    // Halaman Khusus Barang Masuk
     public function stockInIndex()
     {
         $stockIns = StockAdjustment::with(['product', 'warehouse'])
+            ->where('type', 'Penambahan')
             ->where(function ($q) {
-                $q->where('purpose', 'Barang Masuk')
-                  ->orWhere('reason', 'LIKE', '[MASUK%');
+                $q->whereNull('reason')
+                  ->orWhere('reason', 'NOT LIKE', '%[MUTASI%');
             })
             ->orderBy('date', 'desc')
             ->orderBy('id', 'desc')
@@ -1386,9 +1424,10 @@ class InventoryController extends Controller
     public function stockOutIndex()
     {
         $stockOuts = StockAdjustment::with(['product', 'warehouse'])
+            ->where('type', 'Pengurangan')
             ->where(function ($q) {
-                $q->whereIn('purpose', ['Produksi', 'Penjualan', 'Rusak'])
-                  ->orWhere('reason', 'LIKE', '[KELUAR%');
+                $q->whereNull('reason')
+                  ->orWhere('reason', 'NOT LIKE', '%[MUTASI%');
             })
             ->orderBy('date', 'desc')
             ->orderBy('id', 'desc')
