@@ -718,6 +718,8 @@
                                 </td>
                                 <td class="p-4 text-sm text-slate-600 dark:text-slate-400 truncate max-w-xs"
                                     title="{{ $wh->location }}">{{ $wh->location ?: '-' }}</td>
+                                <td class="p-4 text-sm text-slate-600 dark:text-slate-400 font-medium">
+                                    {{ $wh->pic_name ?: '-' }}</td>
                                 <td class="p-4 text-center">
                                     <div class="flex items-center justify-center gap-2">
 
@@ -753,15 +755,12 @@
                                                 </button>
                                             @endif
                                         @endif
-
                                     </div>
                                 </td>
-                                <td class="p-4 text-sm text-slate-600 dark:text-slate-400 font-medium">
-                                    {{ $wh->pic_name ?: '-' }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="p-8 text-center text-slate-500 dark:text-slate-400">
+                                <td colspan="6" class="p-8 text-center text-slate-500 dark:text-slate-400">
                                     {{ __('Belum ada data gudang tercatat.') }}</td>
                             </tr>
                         @endforelse

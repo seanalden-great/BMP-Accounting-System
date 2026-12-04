@@ -132,6 +132,7 @@ use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\PurchaseItem;
 use App\Models\SaleItem;
+use App\Models\Contact;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -149,19 +150,33 @@ class InventoryController extends Controller
         return 0;
     }
 
+    // public function index()
+    // {
+    //     // Ambil riwayat penyesuaian
+    //     $adjustments = StockAdjustment::with(['product', 'warehouse']) // Relasikan dengan warehouse
+    //         ->orderBy('date', 'desc')
+    //         ->orderBy('id', 'desc')
+    //         ->get();
+
+    //     // Ambil Master Data untuk Form Penyesuaian
+    //     $products = Product::orderBy('name', 'asc')->get();
+    //     $warehouses = Warehouse::orderBy('name', 'asc')->get(); // Ambil data Gudang
+
+    //     return view('inventory.index', compact('adjustments', 'products', 'warehouses'));
+    // }
+
     public function index()
     {
-        // Ambil riwayat penyesuaian
-        $adjustments = StockAdjustment::with(['product', 'warehouse']) // Relasikan dengan warehouse
+        $adjustments = StockAdjustment::with(['product', 'warehouse'])
             ->orderBy('date', 'desc')
             ->orderBy('id', 'desc')
             ->get();
 
-        // Ambil Master Data untuk Form Penyesuaian
         $products = Product::orderBy('name', 'asc')->get();
-        $warehouses = Warehouse::orderBy('name', 'asc')->get(); // Ambil data Gudang
+        $warehouses = Warehouse::orderBy('name', 'asc')->get();
+        $suppliers = Contact::where('type', 'Supplier')->orderBy('name', 'asc')->get();
 
-        return view('inventory.index', compact('adjustments', 'products', 'warehouses'));
+        return view('inventory.index', compact('adjustments', 'products', 'warehouses', 'suppliers'));
     }
 
     // public function adjustStock(Request $request)
@@ -583,10 +598,26 @@ class InventoryController extends Controller
         // 1. TOTAL STOK KESELURUHAN (Semua Gudang)
         $totalStock = ProductStock::sum('quantity');
 
-        // 2. TOTAL GULA MASUK & KELUAR HARI INI (PO/SO + Opname non-mutasi)
+        // // 2. TOTAL GULA MASUK & KELUAR HARI INI (PO/SO + Opname non-mutasi)
+        // $todayInPurchase = PurchaseItem::whereHas('purchase', fn($q) => $q->whereDate('date', $today))->sum('quantity');
+        // $todayInAdj = StockAdjustment::whereDate('date', $today)
+        //     ->where('type', 'Penambahan')
+        //     ->where('reason', 'NOT LIKE', '%[MUTASI%')
+        //     ->sum('quantity');
+        // $todayIn = $todayInPurchase + $todayInAdj;
+
+        // $todayOutSale = SaleItem::whereHas('sale', fn($q) => $q->whereDate('date', $today))->sum('quantity');
+        // $todayOutAdj = StockAdjustment::whereDate('date', $today)
+        //     ->where('type', 'Pengurangan')
+        //     ->where('reason', 'NOT LIKE', '%[MUTASI%')
+        //     ->sum('quantity');
+        // $todayOut = $todayOutSale + $todayOutAdj;
+
+        // 2. TOTAL GULA MASUK & KELUAR HARI INI (Hanya yang Approved)
         $todayInPurchase = PurchaseItem::whereHas('purchase', fn($q) => $q->whereDate('date', $today))->sum('quantity');
         $todayInAdj = StockAdjustment::whereDate('date', $today)
             ->where('type', 'Penambahan')
+            ->where('status', 'Approved')
             ->where('reason', 'NOT LIKE', '%[MUTASI%')
             ->sum('quantity');
         $todayIn = $todayInPurchase + $todayInAdj;
@@ -594,6 +625,7 @@ class InventoryController extends Controller
         $todayOutSale = SaleItem::whereHas('sale', fn($q) => $q->whereDate('date', $today))->sum('quantity');
         $todayOutAdj = StockAdjustment::whereDate('date', $today)
             ->where('type', 'Pengurangan')
+            ->where('status', 'Approved')
             ->where('reason', 'NOT LIKE', '%[MUTASI%')
             ->sum('quantity');
         $todayOut = $todayOutSale + $todayOutAdj;
@@ -619,14 +651,26 @@ class InventoryController extends Controller
             $chart7Labels[] = $dateObj->translatedFormat('d M');
 
             $inP = PurchaseItem::whereHas('purchase', fn($q) => $q->whereDate('date', $dateStr))->sum('quantity');
+            // $inA = StockAdjustment::whereDate('date', $dateStr)
+            //     ->where('type', 'Penambahan')
+            //     ->where('reason', 'NOT LIKE', '%[MUTASI%')
+            //     ->sum('quantity');
+
             $inA = StockAdjustment::whereDate('date', $dateStr)
                 ->where('type', 'Penambahan')
+                ->where('status', 'Approved')
                 ->where('reason', 'NOT LIKE', '%[MUTASI%')
                 ->sum('quantity');
 
             $outS = SaleItem::whereHas('sale', fn($q) => $q->whereDate('date', $dateStr))->sum('quantity');
+            // $outA = StockAdjustment::whereDate('date', $dateStr)
+            //     ->where('type', 'Pengurangan')
+            //     ->where('reason', 'NOT LIKE', '%[MUTASI%')
+            //     ->sum('quantity');
+
             $outA = StockAdjustment::whereDate('date', $dateStr)
                 ->where('type', 'Pengurangan')
+                ->where('status', 'Approved')
                 ->where('reason', 'NOT LIKE', '%[MUTASI%')
                 ->sum('quantity');
 
@@ -848,17 +892,45 @@ class InventoryController extends Controller
         $totalOutTon = 0;
         $totalCurrentStock = 0;
 
+        $warehouses = Warehouse::orderBy('name', 'asc')->get();
+        $selectedWarehouse = $warehouseId ? $warehouses->firstWhere('id', $warehouseId) : null;
+        $whNameFilter = $selectedWarehouse ? $selectedWarehouse->name : null;
+
         foreach ($products as $p) {
             // 1. Stok Akhir saat ini (sesuai filter gudang atau semua gudang)
             $currentStock = $warehouseId
                 ? (int) ($p->stocks->where('warehouse_id', $warehouseId)->first()->quantity ?? 0)
                 : (int) $p->stocks->sum('quantity');
 
-            // 2. Barang Masuk pada rentang tanggal (PO + Opname Penambahan non-mutasi)
+            // // 2. Barang Masuk pada rentang tanggal (PO + Opname Penambahan non-mutasi)
+            // $inPo = PurchaseItem::where('product_sku', $p->sku)
+            //     ->whereHas('purchase', function ($q) use ($startDate, $endDate, $warehouseId) {
+            //         $q->whereBetween('date', [$startDate, $endDate]);
+            //         if ($warehouseId) $q->where('warehouse_id', $warehouseId);
+            //     })->sum('quantity');
+
+            // $inAdj = StockAdjustment::where('product_sku', $p->sku)
+            //     ->whereBetween('date', [$startDate, $endDate])
+            //     ->where('type', 'Penambahan')
+            //     ->where('status', 'Approved')
+            //     ->where('reason', 'NOT LIKE', '%[MUTASI%')
+            //     ->when($warehouseId, fn($q) => $q->where('warehouse_id', $warehouseId))
+            //     ->sum('quantity');
+
+            // // 3. Barang Keluar pada rentang tanggal (SO + Opname/Keluar Pengurangan non-mutasi)
+            // $outSo = SaleItem::where('product_sku', $p->sku)
+            //     ->whereHas('sale', function ($q) use ($startDate, $endDate, $warehouseId) {
+            //         $q->whereBetween('date', [$startDate, $endDate]);
+            //         if ($warehouseId) $q->where('warehouse_id', $warehouseId);
+            //     })->sum('quantity');
+
+            // 2. Barang Masuk pada rentang tanggal (PO + Opname/Barang Masuk non-mutasi)
             $inPo = PurchaseItem::where('product_sku', $p->sku)
-                ->whereHas('purchase', function ($q) use ($startDate, $endDate, $warehouseId) {
+                ->whereHas('purchase', function ($q) use ($startDate, $endDate, $whNameFilter) {
                     $q->whereBetween('date', [$startDate, $endDate]);
-                    if ($warehouseId) $q->where('warehouse_id', $warehouseId);
+                    if ($whNameFilter) {
+                        $q->where('notes', 'LIKE', '%' . $whNameFilter . '%');
+                    }
                 })->sum('quantity');
 
             $inAdj = StockAdjustment::where('product_sku', $p->sku)
@@ -869,11 +941,13 @@ class InventoryController extends Controller
                 ->when($warehouseId, fn($q) => $q->where('warehouse_id', $warehouseId))
                 ->sum('quantity');
 
-            // 3. Barang Keluar pada rentang tanggal (SO + Opname/Keluar Pengurangan non-mutasi)
+            // 3. Barang Keluar pada rentang tanggal (SO + Opname/Barang Keluar non-mutasi)
             $outSo = SaleItem::where('product_sku', $p->sku)
-                ->whereHas('sale', function ($q) use ($startDate, $endDate, $warehouseId) {
+                ->whereHas('sale', function ($q) use ($startDate, $endDate, $whNameFilter) {
                     $q->whereBetween('date', [$startDate, $endDate]);
-                    if ($warehouseId) $q->where('warehouse_id', $warehouseId);
+                    if ($whNameFilter) {
+                        $q->where('notes', 'LIKE', '%' . $whNameFilter . '%');
+                    }
                 })->sum('quantity');
 
             $outAdj = StockAdjustment::where('product_sku', $p->sku)
@@ -1000,5 +1074,123 @@ class InventoryController extends Controller
         }
 
         return view('inventory.report_print', $data);
+    }
+
+    // BARANG MASUK (INCLUDE/EXCLUDE PPN + UPLOAD SURAT JALAN KE S3)
+    public function stockIn(Request $request)
+    {
+        if (!\App\Models\CompanySetting::canAction('C', 'Inventori')) {
+            return redirect()->back()->with('error', 'Akses ditolak: Anda tidak memiliki izin mencatat barang masuk.');
+        }
+
+        $validated = $request->validate([
+            'date'         => 'required|date',
+            'contact_id'   => 'required|exists:contacts,id',
+            'warehouse_id' => 'required|exists:warehouses,id',
+            'product_sku'  => 'required|exists:products,sku',
+            'quantity'     => 'required|integer|min:1',
+            'price'        => 'required|numeric|min:0',
+            'tax_mode'     => 'required|in:include,exclude',
+            'surat_jalan'  => 'required|file|mimes:jpg,jpeg,png,pdf|max:2048',
+            'notes'        => 'nullable|string|max:255',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $supplier = Contact::findOrFail($validated['contact_id']);
+            $warehouse = Warehouse::findOrFail($validated['warehouse_id']);
+            $product = Product::where('sku', $validated['product_sku'])->lockForUpdate()->first();
+
+            // 1. Hitung DPP & PPN (11%)
+            $qty = (int) $validated['quantity'];
+            $inputPrice = (float) $validated['price'];
+
+            if ($validated['tax_mode'] === 'include') {
+                // DPP = Harga Include / 1.11, PPN = Selisih
+                $unitDpp = $inputPrice / 1.11;
+                $unitPpn = $inputPrice - $unitDpp;
+                $totalDpp = $unitDpp * $qty;
+                $totalPpn = $unitPpn * $qty;
+                $grandTotal = $inputPrice * $qty;
+                $taxLabel = 'Include PPN';
+            } else {
+                // Exclude PPN: DPP = Harga Input, PPN = 11% dari DPP
+                $unitDpp = $inputPrice;
+                $unitPpn = $inputPrice * 0.11;
+                $totalDpp = $unitDpp * $qty;
+                $totalPpn = $unitPpn * $qty;
+                $grandTotal = $totalDpp + $totalPpn;
+                $taxLabel = 'Exclude PPN';
+            }
+
+            // 2. Upload Surat Jalan (JPG/PNG/PDF max 2MB) ke Clever Cloud Cellar S3
+            $sjPath = $request->file('surat_jalan')->storePublicly('surat_jalan', 's3');
+
+            // 3. Update HPP (Moving Average berbasis DPP) & Harga Beli Akhir
+            $globalStock = ProductStock::where('product_sku', $product->sku)->sum('quantity');
+            $oldTotalValue = $globalStock * $product->hpp;
+            $newTotalStock = $globalStock + $qty;
+            $newHpp = $newTotalStock > 0 ? ($oldTotalValue + $totalDpp) / $newTotalStock : $unitDpp;
+
+            $product->update([
+                'hpp'       => $newHpp,
+                'buy_price' => $unitDpp,
+            ]);
+
+            // 4. Tambah Stok di Gudang Tujuan
+            $stockRecord = ProductStock::firstOrCreate(
+                ['warehouse_id' => $warehouse->id, 'product_sku' => $product->sku],
+                ['quantity' => 0]
+            );
+            $stockRecord->quantity += $qty;
+            $stockRecord->save();
+
+            // 5. Simpan Riwayat Barang Masuk
+            $reasonText = "[MASUK - {$supplier->name} | {$taxLabel}] "
+                . "DPP: Rp " . number_format($totalDpp, 0, ',', '.')
+                . " | PPN: Rp " . number_format($totalPpn, 0, ',', '.')
+                . ($validated['notes'] ? " | " . $validated['notes'] : '');
+
+            StockAdjustment::create([
+                'date'           => $validated['date'],
+                'warehouse_id'   => $warehouse->id,
+                'product_sku'    => $product->sku,
+                'type'           => 'Penambahan',
+                'quantity'       => $qty,
+                'purpose'        => 'Barang Masuk',
+                'reason'         => $reasonText,
+                'status'         => 'Approved',
+                'evidence_photo' => $sjPath,
+                'total_value'    => $grandTotal,
+            ]);
+
+            // 6. Catat Jurnal Persediaan (Debit: Persediaan, Kredit: Hutang Usaha)
+            if ($grandTotal > 0) {
+                $invAcc = Account::where('code', 'LIKE', '13%')->where('is_header', false)->first()
+                    ?? Account::where('code', 'LIKE', '16%')->where('is_header', false)->first();
+                $apAcc = Account::where('code', 'LIKE', '31%')->where('is_header', false)->first()
+                    ?? Account::where('code', 'LIKE', '3%')->where('is_header', false)->first();
+
+                if ($invAcc && $apAcc) {
+                    $jCode = "IN-" . $product->sku . "-" . Carbon::now()->format('YmdHis');
+                    $journal = Journal::create([
+                        'date'         => $validated['date'],
+                        'description'  => "Barang Masuk ({$supplier->name}) ke {$warehouse->name} - SKU {$product->sku} ({$jCode})",
+                        'reference_no' => $jCode,
+                    ]);
+
+                    JournalEntry::create(['journal_id' => $journal->id, 'account_code' => $invAcc->code, 'debit' => $grandTotal, 'credit' => 0]);
+                    JournalEntry::create(['journal_id' => $journal->id, 'account_code' => $apAcc->code, 'debit' => 0, 'credit' => $grandTotal]);
+                }
+            }
+
+            \App\Models\AuditLog::record('MEMBUAT', 'Inventori', "Barang Masuk {$qty} {$product->unit} SKU {$product->sku} dari {$supplier->name} ke {$warehouse->name} (Total: Rp " . number_format($grandTotal, 0, ',', '.') . ")");
+
+            DB::commit();
+            return redirect()->route('inventory.index')->with('success', "Barang Masuk berhasil! Stok {$product->name} di {$warehouse->name} bertambah +{$qty} {$product->unit}.");
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return redirect()->back()->withInput()->with('error', 'Gagal memproses barang masuk: ' . $e->getMessage());
+        }
     }
 }

@@ -173,6 +173,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/inventory/reports', [InventoryController::class, 'report'])->name('inventory.report');
     Route::get('/inventory/reports/export', [InventoryController::class, 'exportReport'])->name('inventory.report.export');
+    Route::post('/inventory/stock-in', [InventoryController::class, 'stockIn'])->name('inventory.stockIn');
 
     // Kas & Bank dan Laporan
     Route::get('/journals', [JournalController::class, 'index'])->name('journals.index');
