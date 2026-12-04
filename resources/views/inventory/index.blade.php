@@ -3960,56 +3960,56 @@
                     });
                 });
             }
-
-            function openStockInModal() {
-                const modal = document.getElementById('stockInModal');
-                const content = document.getElementById('stockInModalContent');
-                document.getElementById('stockInForm').reset();
-                calcStockInTax();
-                modal.classList.remove('hidden');
-                setTimeout(() => {
-                    content.classList.remove('scale-95');
-                    content.classList.add('scale-100');
-                }, 10);
-            }
-
-            function closeStockInModal() {
-                const modal = document.getElementById('stockInModal');
-                const content = document.getElementById('stockInModalContent');
-                content.classList.remove('scale-100');
-                content.classList.add('scale-95');
-                setTimeout(() => {
-                    modal.classList.add('hidden');
-                }, 150);
-            }
-
-            function calcStockInTax() {
-                const qty = parseInt(document.getElementById('inQty')?.value || 0, 10);
-                const rawPrice = (document.getElementById('inPrice')?.value || '0').replace(/\./g, '');
-                const price = parseFloat(rawPrice) || 0;
-                const mode = document.getElementById('inTaxMode')?.value || 'include';
-
-                let totalDpp = 0,
-                    totalPpn = 0,
-                    grandTotal = 0;
-
-                if (mode === 'include') {
-                    const unitDpp = price / 1.11;
-                    totalDpp = unitDpp * qty;
-                    grandTotal = price * qty;
-                    totalPpn = grandTotal - totalDpp;
-                } else {
-                    totalDpp = price * qty;
-                    totalPpn = totalDpp * 0.11;
-                    grandTotal = totalDpp + totalPpn;
-                }
-
-                const fmt = (n) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
-                document.getElementById('inPreviewDpp').innerText = fmt(totalDpp);
-                document.getElementById('inPreviewPpn').innerText = fmt(totalPpn);
-                document.getElementById('inPreviewTotal').innerText = fmt(grandTotal);
-            }
         });
+
+        function openStockInModal() {
+            const modal = document.getElementById('stockInModal');
+            const content = document.getElementById('stockInModalContent');
+            document.getElementById('stockInForm').reset();
+            calcStockInTax();
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                content.classList.remove('scale-95');
+                content.classList.add('scale-100');
+            }, 10);
+        }
+
+        function closeStockInModal() {
+            const modal = document.getElementById('stockInModal');
+            const content = document.getElementById('stockInModalContent');
+            content.classList.remove('scale-100');
+            content.classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 150);
+        }
+
+        function calcStockInTax() {
+            const qty = parseInt(document.getElementById('inQty')?.value || 0, 10);
+            const rawPrice = (document.getElementById('inPrice')?.value || '0').replace(/\./g, '');
+            const price = parseFloat(rawPrice) || 0;
+            const mode = document.getElementById('inTaxMode')?.value || 'include';
+
+            let totalDpp = 0,
+                totalPpn = 0,
+                grandTotal = 0;
+
+            if (mode === 'include') {
+                const unitDpp = price / 1.11;
+                totalDpp = unitDpp * qty;
+                grandTotal = price * qty;
+                totalPpn = grandTotal - totalDpp;
+            } else {
+                totalDpp = price * qty;
+                totalPpn = totalDpp * 0.11;
+                grandTotal = totalDpp + totalPpn;
+            }
+
+            const fmt = (n) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
+            document.getElementById('inPreviewDpp').innerText = fmt(totalDpp);
+            document.getElementById('inPreviewPpn').innerText = fmt(totalPpn);
+            document.getElementById('inPreviewTotal').innerText = fmt(grandTotal);
+        }
 
         function formatRibuan(inputElement) {
             let value = inputElement.value.replace(/[^0-9]/g, '');
