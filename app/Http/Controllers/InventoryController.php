@@ -128,6 +128,7 @@ use App\Models\Product;
 use App\Models\Warehouse; // Tambahkan ini
 use App\Models\ProductStock; // Tambahkan ini
 use App\Models\Account;
+use App\Models\AuditLog;
 use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\PurchaseItem;
@@ -309,8 +310,31 @@ class InventoryController extends Controller
             $qty = abs($diff);
             $totalValue = $qty * $product->hpp;
 
+            // // Simpan Riwayat Opname
+            // StockAdjustment::create([
+            //     'date'           => $validated['date'],
+            //     'warehouse_id'   => $validated['warehouse_id'],
+            //     'product_sku'    => $validated['product_sku'],
+            //     'type'           => $type,
+            //     'quantity'       => $qty,
+            //     'reason'         => "[OPNAME: Sistem {$systemStock} -> Fisik {$physicalStock}] " . $validated['reason'],
+            //     'purpose'        => 'Stock Opname',
+            //     'status'         => 'Approved',
+            //     'evidence_photo' => $photoPath,
+            //     'total_value'    => $totalValue,
+            // ]);
+
+            // // Update Stok Fisik
+            // $stockRecord->quantity = $physicalStock;
+            // $stockRecord->save();
+
+            // // Buat Jurnal Penyesuaian Otomatis
+            // $this->createAdjustmentJournal($validated['date'], $validated['warehouse_id'], $product, $type, $totalValue, $validated['reason']);
+
+            // \App\Models\AuditLog::record('MEMBUAT', 'Inventori', "Stock Opname SKU {$product->sku}: Sistem {$systemStock} -> Fisik {$physicalStock} ({$type} {$qty})");
+
             // Simpan Riwayat Opname
-            StockAdjustment::create([
+            $adj = StockAdjustment::create([
                 'date'           => $validated['date'],
                 'warehouse_id'   => $validated['warehouse_id'],
                 'product_sku'    => $validated['product_sku'],
@@ -330,7 +354,18 @@ class InventoryController extends Controller
             // Buat Jurnal Penyesuaian Otomatis
             $this->createAdjustmentJournal($validated['date'], $validated['warehouse_id'], $product, $type, $totalValue, $validated['reason']);
 
-            \App\Models\AuditLog::record('MEMBUAT', 'Inventori', "Stock Opname SKU {$product->sku}: Sistem {$systemStock} -> Fisik {$physicalStock} ({$type} {$qty})");
+            AuditLog::record(
+                'TAMBAH',
+                'Inventori',
+                "Stock Opname SKU {$product->sku}: Sistem {$systemStock} -> Fisik {$physicalStock} ({$type} {$qty})",
+                'stock_adjustments',
+                [
+                    'warehouse_id' => $validated['warehouse_id'],
+                    'product_sku'  => $product->sku,
+                    'system_stock' => $systemStock,
+                ],
+                array_merge($adj->toArray(), ['new_stock' => $physicalStock])
+            );
 
             DB::commit();
             return redirect()->route('inventory.index')->with('success', "Stock Opname berhasil! Selisih {$type} {$qty} {$product->unit} telah disesuaikan & dijurnal.");
@@ -547,10 +582,23 @@ class InventoryController extends Controller
             $sourceStock->save();
 
             // 2. Tambah Stok Gudang Tujuan
+            // $destStock = ProductStock::firstOrCreate(
+            //     ['warehouse_id' => $validated['to_warehouse_id'], 'product_sku' => $validated['product_sku']],
+            //     ['quantity' => 0]
+            // );
+            // $destStock->quantity += $validated['quantity'];
+            // $destStock->save();
+
+            $oldSourceQty = (int) $sourceStock->quantity;
+            $sourceStock->quantity -= $validated['quantity'];
+            $sourceStock->save();
+
+            // 2. Tambah Stok Gudang Tujuan
             $destStock = ProductStock::firstOrCreate(
                 ['warehouse_id' => $validated['to_warehouse_id'], 'product_sku' => $validated['product_sku']],
                 ['quantity' => 0]
             );
+            $oldDestQty = (int) $destStock->quantity;
             $destStock->quantity += $validated['quantity'];
             $destStock->save();
 
@@ -579,7 +627,27 @@ class InventoryController extends Controller
                 'total_value'  => 0, // Rp 0 agar tidak dijurnal
             ]);
 
-            \App\Models\AuditLog::record('MEMBUAT', 'Inventori', "Mutasi internal {$validated['quantity']} unit SKU: {$product->sku} ({$sjCode})");
+            // \App\Models\AuditLog::record('MEMBUAT', 'Inventori', "Mutasi internal {$validated['quantity']} unit SKU: {$product->sku} ({$sjCode})");
+
+            AuditLog::record(
+                'TAMBAH',
+                'Inventori',
+                "Mutasi internal {$validated['quantity']} unit SKU: {$product->sku} ({$sjCode})",
+                'stock_adjustments',
+                [
+                    'from_warehouse_id' => $validated['from_warehouse_id'],
+                    'from_stock_before' => $oldSourceQty,
+                    'to_warehouse_id'   => $validated['to_warehouse_id'],
+                    'to_stock_before'   => $oldDestQty,
+                ],
+                [
+                    'sj_code'          => $sjCode,
+                    'product_sku'      => $product->sku,
+                    'transfer_qty'     => (int) $validated['quantity'],
+                    'from_stock_after' => (int) $sourceStock->quantity,
+                    'to_stock_after'   => (int) $destStock->quantity,
+                ]
+            );
 
             DB::commit();
             return redirect()->route('inventory.index')->with('success', 'Mutasi antar gudang berhasil! Surat Jalan Internal otomatis dicatat.');
@@ -763,6 +831,8 @@ class InventoryController extends Controller
             $totalValue = $validated['quantity'] * $product->hpp;
             $needsApproval = $totalValue > 1000000;
 
+            $oldQty = (int) $stockRecord->quantity;
+
             $adj = StockAdjustment::create([
                 'date'         => $validated['date'],
                 'warehouse_id' => $validated['warehouse_id'],
@@ -775,8 +845,29 @@ class InventoryController extends Controller
                 'total_value'  => $totalValue,
             ]);
 
+            // if ($needsApproval) {
+            //     \App\Models\AuditLog::record('MEMBUAT', 'Inventori', "Pengajuan Barang Keluar ({$validated['purpose']}) SKU {$product->sku} senilai Rp " . number_format($totalValue, 0, ',', '.') . " - Menunggu Approval Bos");
+            //     DB::commit();
+            //     return redirect()->route('inventory.index')->with('success', 'Transaksi > Rp 1.000.000! Pengajuan Barang Keluar tersimpan dengan status Menunggu Approval Bos.');
+            // }
+
+            // // Jika <= 1 Juta, langsung potong stok & buat jurnal
+            // $stockRecord->quantity -= $validated['quantity'];
+            // $stockRecord->save();
+
+            // $this->createAdjustmentJournal($validated['date'], $validated['warehouse_id'], $product, 'Pengurangan', $totalValue, $adj->reason);
+
+            // \App\Models\AuditLog::record('MEMBUAT', 'Inventori', "Barang Keluar ({$validated['purpose']}) {$validated['quantity']} {$product->unit} SKU {$product->sku}");
+
             if ($needsApproval) {
-                \App\Models\AuditLog::record('MEMBUAT', 'Inventori', "Pengajuan Barang Keluar ({$validated['purpose']}) SKU {$product->sku} senilai Rp " . number_format($totalValue, 0, ',', '.') . " - Menunggu Approval Bos");
+                AuditLog::record(
+                    'TAMBAH',
+                    'Inventori',
+                    "Pengajuan Barang Keluar ({$validated['purpose']}) SKU {$product->sku} senilai Rp " . number_format($totalValue, 0, ',', '.') . " - Menunggu Approval Bos",
+                    'stock_adjustments',
+                    ['warehouse_stock' => $oldQty],
+                    $adj->toArray()
+                );
                 DB::commit();
                 return redirect()->route('inventory.index')->with('success', 'Transaksi > Rp 1.000.000! Pengajuan Barang Keluar tersimpan dengan status Menunggu Approval Bos.');
             }
@@ -787,7 +878,14 @@ class InventoryController extends Controller
 
             $this->createAdjustmentJournal($validated['date'], $validated['warehouse_id'], $product, 'Pengurangan', $totalValue, $adj->reason);
 
-            \App\Models\AuditLog::record('MEMBUAT', 'Inventori', "Barang Keluar ({$validated['purpose']}) {$validated['quantity']} {$product->unit} SKU {$product->sku}");
+            AuditLog::record(
+                'TAMBAH',
+                'Inventori',
+                "Barang Keluar ({$validated['purpose']}) {$validated['quantity']} {$product->unit} SKU {$product->sku}",
+                'stock_adjustments',
+                ['warehouse_stock' => $oldQty],
+                array_merge($adj->toArray(), ['warehouse_stock_after' => (int) $stockRecord->quantity])
+            );
 
             DB::commit();
             return redirect()->route('inventory.index')->with('success', 'Barang keluar berhasil dicatat dan stok telah dikurangi.');
@@ -824,6 +922,23 @@ class InventoryController extends Controller
                 return redirect()->back()->with('error', 'Approval gagal: Stok di gudang saat ini tidak lagi mencukupi.');
             }
 
+            // // Potong stok & buat jurnal
+            // $stockRecord->quantity -= $adj->quantity;
+            // $stockRecord->save();
+
+            // $adj->status = 'Approved';
+            // $adj->save();
+
+            // $this->createAdjustmentJournal($adj->date, $adj->warehouse_id, $product, 'Pengurangan', $adj->total_value, $adj->reason);
+
+            // \App\Models\AuditLog::record('APPROVE', 'Inventori', "Menyetujui Barang Keluar ID #{$adj->id} (SKU {$adj->product_sku}, Qty {$adj->quantity})");
+
+            $oldData = [
+                'adjustment_id'   => $adj->id,
+                'status'          => $adj->status,
+                'warehouse_stock' => (int) $stockRecord->quantity,
+            ];
+
             // Potong stok & buat jurnal
             $stockRecord->quantity -= $adj->quantity;
             $stockRecord->save();
@@ -833,7 +948,18 @@ class InventoryController extends Controller
 
             $this->createAdjustmentJournal($adj->date, $adj->warehouse_id, $product, 'Pengurangan', $adj->total_value, $adj->reason);
 
-            \App\Models\AuditLog::record('APPROVE', 'Inventori', "Menyetujui Barang Keluar ID #{$adj->id} (SKU {$adj->product_sku}, Qty {$adj->quantity})");
+            AuditLog::record(
+                'APPROVE',
+                'Inventori',
+                "Menyetujui Barang Keluar ID #{$adj->id} (SKU {$adj->product_sku}, Qty {$adj->quantity})",
+                'stock_adjustments',
+                $oldData,
+                [
+                    'adjustment_id'   => $adj->id,
+                    'status'          => $adj->status,
+                    'warehouse_stock' => (int) $stockRecord->quantity,
+                ]
+            );
 
             DB::commit();
             return redirect()->route('inventory.index')->with('success', 'Transaksi berhasil disetujui! Stok telah dipotong dan jurnal tercatat.');
@@ -1131,6 +1257,8 @@ class InventoryController extends Controller
             $oldTotalValue = $globalStock * $product->hpp;
             $newTotalStock = $globalStock + $qty;
             $newHpp = $newTotalStock > 0 ? ($oldTotalValue + $totalDpp) / $newTotalStock : $unitDpp;
+            $oldHpp = (float) $product->hpp;
+            $oldBuyPrice = (float) $product->buy_price;
 
             $product->update([
                 'hpp'       => $newHpp,
@@ -1138,10 +1266,18 @@ class InventoryController extends Controller
             ]);
 
             // 4. Tambah Stok di Gudang Tujuan
+            // $stockRecord = ProductStock::firstOrCreate(
+            //     ['warehouse_id' => $warehouse->id, 'product_sku' => $product->sku],
+            //     ['quantity' => 0]
+            // );
+            // $stockRecord->quantity += $qty;
+            // $stockRecord->save();
+
             $stockRecord = ProductStock::firstOrCreate(
                 ['warehouse_id' => $warehouse->id, 'product_sku' => $product->sku],
                 ['quantity' => 0]
             );
+            $oldWhStock = (int) $stockRecord->quantity;
             $stockRecord->quantity += $qty;
             $stockRecord->save();
 
@@ -1151,7 +1287,20 @@ class InventoryController extends Controller
                 . " | PPN: Rp " . number_format($totalPpn, 0, ',', '.')
                 . ($validated['notes'] ? " | " . $validated['notes'] : '');
 
-            StockAdjustment::create([
+            // StockAdjustment::create([
+            //     'date'           => $validated['date'],
+            //     'warehouse_id'   => $warehouse->id,
+            //     'product_sku'    => $product->sku,
+            //     'type'           => 'Penambahan',
+            //     'quantity'       => $qty,
+            //     'purpose'        => 'Barang Masuk',
+            //     'reason'         => $reasonText,
+            //     'status'         => 'Approved',
+            //     'evidence_photo' => $sjPath,
+            //     'total_value'    => $grandTotal,
+            // ]);
+
+            $adj = StockAdjustment::create([
                 'date'           => $validated['date'],
                 'warehouse_id'   => $warehouse->id,
                 'product_sku'    => $product->sku,
@@ -1184,7 +1333,24 @@ class InventoryController extends Controller
                 }
             }
 
-            \App\Models\AuditLog::record('MEMBUAT', 'Inventori', "Barang Masuk {$qty} {$product->unit} SKU {$product->sku} dari {$supplier->name} ke {$warehouse->name} (Total: Rp " . number_format($grandTotal, 0, ',', '.') . ")");
+            // \App\Models\AuditLog::record('MEMBUAT', 'Inventori', "Barang Masuk {$qty} {$product->unit} SKU {$product->sku} dari {$supplier->name} ke {$warehouse->name} (Total: Rp " . number_format($grandTotal, 0, ',', '.') . ")");
+
+            AuditLog::record(
+                'TAMBAH',
+                'Inventori',
+                "Barang Masuk {$qty} {$product->unit} SKU {$product->sku} dari {$supplier->name} ke {$warehouse->name} (Total: Rp " . number_format($grandTotal, 0, ',', '.') . ")",
+                'stock_adjustments',
+                [
+                    'warehouse_stock' => $oldWhStock,
+                    'hpp'             => $oldHpp,
+                    'buy_price'       => $oldBuyPrice,
+                ],
+                array_merge($adj->toArray(), [
+                    'warehouse_stock_after' => (int) $stockRecord->quantity,
+                    'hpp_after'             => round($newHpp, 2),
+                    'buy_price_after'       => round($unitDpp, 2),
+                ])
+            );
 
             DB::commit();
             return redirect()->route('inventory.index')->with('success', "Barang Masuk berhasil! Stok {$product->name} di {$warehouse->name} bertambah +{$qty} {$product->unit}.");

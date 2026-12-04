@@ -794,6 +794,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\Product;
 use App\Models\Category;
 use Illuminate\Http\Request;
@@ -917,6 +918,40 @@ class ProductController extends Controller
     //     }
     // }
 
+    // public function store(Request $request)
+    // {
+    //     $validated = $request->validate([
+    //         'sku'       => 'required|string|max:50|unique:products,sku',
+    //         'name'      => 'required|string|max:150',
+    //         'category'  => 'nullable|string|max:50',
+    //         'unit'      => 'nullable|string|max:20',
+    //         'min_stock' => 'nullable|integer|min:0',
+    //         'image'     => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+    //     ]);
+
+    //     try {
+    //         $validated['buy_price'] = 0;
+    //         $validated['sell_price'] = 0;
+    //         $validated['hpp'] = 0;
+    //         $validated['stock'] = 0;
+    //         $validated['min_stock'] = $validated['min_stock'] ?? 0;
+
+    //         // if ($request->hasFile('image')) {
+    //         //     $validated['image'] = $request->file('image')->store('products', 'public');
+    //         // }
+
+    //         // Di dalam method store()
+    //         if ($request->hasFile('image')) {
+    //             $validated['image'] = $request->file('image')->storePublicly('products', 's3');
+    //         }
+
+    //         Product::create($validated);
+    //         return redirect()->route('products.index')->with('success', 'Master Produk berhasil ditambahkan.');
+    //     } catch (\Exception $e) {
+    //         return redirect()->back()->withInput()->with('error', 'Gagal menyimpan produk. Pastikan SKU unik.');
+    //     }
+    // }
+
     public function store(Request $request)
     {
         $validated = $request->validate([
@@ -935,16 +970,21 @@ class ProductController extends Controller
             $validated['stock'] = 0;
             $validated['min_stock'] = $validated['min_stock'] ?? 0;
 
-            // if ($request->hasFile('image')) {
-            //     $validated['image'] = $request->file('image')->store('products', 'public');
-            // }
-
-            // Di dalam method store()
             if ($request->hasFile('image')) {
                 $validated['image'] = $request->file('image')->storePublicly('products', 's3');
             }
 
-            Product::create($validated);
+            $product = Product::create($validated);
+
+            AuditLog::record(
+                'TAMBAH',
+                'Produk',
+                "Menambah Master Produk baru: [{$product->sku}] {$product->name}",
+                'products',
+                null,
+                $product->toArray()
+            );
+
             return redirect()->route('products.index')->with('success', 'Master Produk berhasil ditambahkan.');
         } catch (\Exception $e) {
             return redirect()->back()->withInput()->with('error', 'Gagal menyimpan produk. Pastikan SKU unik.');
@@ -971,6 +1011,44 @@ class ProductController extends Controller
     //     }
     // }
 
+    // public function update(Request $request, $id)
+    // {
+    //     $product = Product::findOrFail($id);
+
+    //     $validated = $request->validate([
+    //         'sku'       => 'required|string|max:50|unique:products,sku,' . $product->id,
+    //         'name'      => 'required|string|max:150',
+    //         'category'  => 'nullable|string|max:50',
+    //         'unit'      => 'nullable|string|max:20',
+    //         'min_stock' => 'nullable|integer|min:0',
+    //         'image'     => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+    //     ]);
+
+    //     try {
+    //         $validated['min_stock'] = $validated['min_stock'] ?? 0;
+
+    //         // if ($request->hasFile('image')) {
+    //         //     if ($product->image && \Illuminate\Support\Facades\Storage::disk('public')->exists($product->image)) {
+    //         //         \Illuminate\Support\Facades\Storage::disk('public')->delete($product->image);
+    //         //     }
+    //         //     $validated['image'] = $request->file('image')->store('products', 'public');
+    //         // }
+
+    //         // Di dalam method update()
+    //         if ($request->hasFile('image')) {
+    //             if ($product->image && Storage::disk('s3')->exists($product->image)) {
+    //                 Storage::disk('s3')->delete($product->image);
+    //             }
+    //             $validated['image'] = $request->file('image')->storePublicly('products', 's3');
+    //         }
+
+    //         $product->update($validated);
+    //         return redirect()->route('products.index')->with('success', 'Master Produk berhasil diperbarui.');
+    //     } catch (\Exception $e) {
+    //         return redirect()->back()->withInput()->with('error', 'Gagal mengupdate produk.');
+    //     }
+    // }
+
     public function update(Request $request, $id)
     {
         $product = Product::findOrFail($id);
@@ -985,16 +1063,9 @@ class ProductController extends Controller
         ]);
 
         try {
+            $oldData = $product->toArray();
             $validated['min_stock'] = $validated['min_stock'] ?? 0;
 
-            // if ($request->hasFile('image')) {
-            //     if ($product->image && \Illuminate\Support\Facades\Storage::disk('public')->exists($product->image)) {
-            //         \Illuminate\Support\Facades\Storage::disk('public')->delete($product->image);
-            //     }
-            //     $validated['image'] = $request->file('image')->store('products', 'public');
-            // }
-
-            // Di dalam method update()
             if ($request->hasFile('image')) {
                 if ($product->image && Storage::disk('s3')->exists($product->image)) {
                     Storage::disk('s3')->delete($product->image);
@@ -1003,6 +1074,16 @@ class ProductController extends Controller
             }
 
             $product->update($validated);
+
+            AuditLog::record(
+                'EDIT',
+                'Produk',
+                "Mengubah Master Produk: [{$product->sku}] {$product->name}",
+                'products',
+                $oldData,
+                $product->fresh()->toArray()
+            );
+
             return redirect()->route('products.index')->with('success', 'Master Produk berhasil diperbarui.');
         } catch (\Exception $e) {
             return redirect()->back()->withInput()->with('error', 'Gagal mengupdate produk.');
@@ -1010,11 +1091,33 @@ class ProductController extends Controller
     }
 
     // Menghapus produk
+    // public function destroy($id)
+    // {
+    //     try {
+    //         $product = Product::findOrFail($id);
+    //         $product->delete();
+
+    //         return redirect()->route('products.index')->with('success', 'Produk berhasil dihapus.');
+    //     } catch (\Exception $e) {
+    //         return redirect()->back()->with('error', 'Gagal menghapus produk. Mungkin produk ini sudah dipakai di transaksi atau masih memiliki sisa stok di Gudang.');
+    //     }
+    // }
+
     public function destroy($id)
     {
         try {
             $product = Product::findOrFail($id);
+            $oldData = $product->toArray();
             $product->delete();
+
+            AuditLog::record(
+                'HAPUS',
+                'Produk',
+                "Menghapus (Soft Delete) Master Produk: [{$product->sku}] {$product->name}",
+                'products',
+                $oldData,
+                ['deleted_at' => now()->toDateTimeString()]
+            );
 
             return redirect()->route('products.index')->with('success', 'Produk berhasil dihapus.');
         } catch (\Exception $e) {
