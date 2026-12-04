@@ -1081,7 +1081,7 @@
                 <p class="text-slate-500 dark:text-slate-400 mt-1 transition-colors">PT Berlianmandiri Perkasa</p>
             </div>
 
-            <div class="flex items-center gap-2 w-full sm:w-auto">
+            {{-- <div class="flex items-center gap-2 w-full sm:w-auto">
                 <a href="{{ route('reports.export', ['type' => $reportType, 'format' => 'excel']) }}" data-turbo="false"
                     class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-colors">
                     <i data-feather="download" class="w-4 h-4"></i> {{ __('Unduh Excel') }}
@@ -1090,7 +1090,97 @@
                     class="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-colors">
                     <i data-feather="printer" class="w-4 h-4"></i> {{ __('Cetak PDF') }}
                 </a>
+            </div> --}}
+
+            <div class="flex items-center gap-2 w-full sm:w-auto">
+                <a href="{{ route('reports.export', array_merge(request()->query(), ['type' => $reportType, 'format' => 'excel'])) }}" data-turbo="false"
+                    class="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-colors">
+                    <i data-feather="download" class="w-4 h-4"></i> {{ __('Unduh Excel') }}
+                </a>
+                <a href="{{ route('reports.export', array_merge(request()->query(), ['type' => $reportType, 'format' => 'pdf'])) }}" target="_blank" data-turbo="false"
+                    class="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-lg text-sm font-bold flex items-center justify-center gap-2 shadow-sm transition-colors">
+                    <i data-feather="printer" class="w-4 h-4"></i> {{ __('Cetak PDF') }}
+                </a>
             </div>
+        </div>
+
+        <!-- FILTER PERIODE (HARIAN / BULANAN / TAHUNAN / RENTANG) -->
+        <div class="bg-white dark:bg-slate-800 p-4 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 transition-colors {{ $isBalanceSheet ? 'max-w-6xl' : 'max-w-4xl' }}">
+            <form method="GET" action="{{ route('reports.index') }}" class="flex flex-wrap items-end gap-3">
+                <input type="hidden" name="type" value="{{ $reportType }}">
+
+                <div class="w-full sm:w-44">
+                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">{{ __('Tipe Periode') }}</label>
+                    <select name="period" id="reportPeriodSelect" onchange="toggleReportPeriodInputs()"
+                        class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2 text-sm font-semibold">
+                        <option value="all" {{ ($filter['period'] ?? 'all') === 'all' ? 'selected' : '' }}>{{ __('Semua Waktu') }}</option>
+                        <option value="daily" {{ ($filter['period'] ?? '') === 'daily' ? 'selected' : '' }}>{{ __('Per Hari') }}</option>
+                        <option value="monthly" {{ ($filter['period'] ?? '') === 'monthly' ? 'selected' : '' }}>{{ __('Per Bulan') }}</option>
+                        <option value="yearly" {{ ($filter['period'] ?? '') === 'yearly' ? 'selected' : '' }}>{{ __('Per Tahun') }}</option>
+                        <option value="custom" {{ ($filter['period'] ?? '') === 'custom' ? 'selected' : '' }}>{{ __('Rentang Tanggal') }}</option>
+                    </select>
+                </div>
+
+                <!-- INPUT PER HARI -->
+                <div id="periodInputDaily" class="w-full sm:w-44 hidden">
+                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">{{ __('Pilih Tanggal') }}</label>
+                    <input type="date" name="date" value="{{ $filter['date'] ?? date('Y-m-d') }}"
+                        class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2 text-sm dark:color-scheme-dark">
+                </div>
+
+                <!-- INPUT PER BULAN -->
+                <div id="periodInputMonthly" class="w-full sm:w-44 hidden">
+                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">{{ __('Pilih Bulan') }}</label>
+                    <input type="month" name="month" value="{{ $filter['month'] ?? date('Y-m') }}"
+                        class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2 text-sm dark:color-scheme-dark">
+                </div>
+
+                <!-- INPUT PER TAHUN -->
+                <div id="periodInputYearly" class="w-full sm:w-32 hidden">
+                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">{{ __('Pilih Tahun') }}</label>
+                    <select name="year" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2 text-sm font-semibold">
+                        @for ($y = date('Y') + 1; $y >= date('Y') - 5; $y--)
+                            <option value="{{ $y }}" {{ ($filter['year'] ?? date('Y')) == $y ? 'selected' : '' }}>{{ $y }}</option>
+                        @endfor
+                    </select>
+                </div>
+
+                <!-- INPUT RENTANG TANGGAL -->
+                <div id="periodInputCustom" class="flex flex-wrap items-end gap-2 hidden">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">{{ __('Dari Tanggal') }}</label>
+                        <input type="date" name="start_date" value="{{ $filter['start_date'] ?? date('Y-m-01') }}"
+                            class="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2 text-sm dark:color-scheme-dark">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">{{ __('Sampai Tanggal') }}</label>
+                        <input type="date" name="end_date" value="{{ $filter['end_date'] ?? date('Y-m-d') }}"
+                            class="border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2 text-sm dark:color-scheme-dark">
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm transition-colors">
+                        {{ __('Tampilkan') }}
+                    </button>
+                    @if (($filter['period'] ?? 'all') !== 'all')
+                        <a href="{{ route('reports.index', ['type' => $reportType]) }}" class="px-3 py-2 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-sm font-bold hover:bg-slate-200 dark:hover:bg-slate-600" title="Reset Periode">
+                            <i data-feather="rotate-ccw" class="w-4 h-4"></i>
+                        </a>
+                    @endif
+                </div>
+
+                <div class="w-full pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                    <span>
+                        <b>{{ __('Periode Aktif:') }}</b>
+                        @if ($isBalanceSheet && !empty($filter['queryEnd']))
+                            {{ __('Posisi Per Tanggal') }} {{ \Carbon\Carbon::parse($filter['queryEnd'])->translatedFormat('d F Y') }}
+                        @else
+                            {{ $filter['periodLabel'] ?? 'Semua Periode' }}
+                        @endif
+                    </span>
+                </div>
+            </form>
         </div>
 
         @if ($isProfitLoss)
@@ -1396,4 +1486,14 @@
             </div>
         </div>
     </div>
+    <script>
+        function toggleReportPeriodInputs() {
+            const mode = document.getElementById('reportPeriodSelect')?.value || 'all';
+            document.getElementById('periodInputDaily')?.classList.toggle('hidden', mode !== 'daily');
+            document.getElementById('periodInputMonthly')?.classList.toggle('hidden', mode !== 'monthly');
+            document.getElementById('periodInputYearly')?.classList.toggle('hidden', mode !== 'yearly');
+            document.getElementById('periodInputCustom')?.classList.toggle('hidden', mode !== 'custom');
+        }
+        document.addEventListener('DOMContentLoaded', toggleReportPeriodInputs);
+    </script>
 @endsection

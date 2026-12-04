@@ -37,6 +37,17 @@
         🖨️ Cetak Laporan (PDF)
     </button>
 
+    {{-- <div class="header">
+        <div>
+            <div class="company">PT. BERLIAN MANDIRI PERKASA</div>
+            <div style="font-size: 10px; color: #64748b;">Laporan Keuangan Resmi Sistem ERP</div>
+        </div>
+        <div>
+            <div class="title">{{ $reportTitle }}</div>
+            <div class="meta">Dicetak pada: {{ $printDate }}</div>
+        </div>
+    </div> --}}
+
     <div class="header">
         <div>
             <div class="company">PT. BERLIAN MANDIRI PERKASA</div>
@@ -44,6 +55,7 @@
         </div>
         <div>
             <div class="title">{{ $reportTitle }}</div>
+            <div class="meta" style="font-weight: bold; color: #1e293b;">{{ $periodLabel ?? 'Semua Periode' }}</div>
             <div class="meta">Dicetak pada: {{ $printDate }}</div>
         </div>
     </div>
