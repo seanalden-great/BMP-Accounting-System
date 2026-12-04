@@ -4304,7 +4304,7 @@
                         </div>
                         <i data-feather="chevron-down" class="w-4 h-4 shrink-0 sidebar-chevron text-slate-400"></i>
                     </button>
-                    <div id="sub-inventory"
+                    {{-- <div id="sub-inventory"
                         class="sub-menu-container hidden ml-4 pl-4 border-l border-slate-700 space-y-1 mb-2">
                         <a href="{{ route('inventory.dashboard') }}"
                             class="block px-3 py-2 rounded-lg text-sm hover:bg-slate-800 hover:text-white font-bold whitespace-nowrap {{ request()->routeIs('inventory.dashboard') ? 'bg-slate-800 text-teal-300' : 'text-teal-400' }}">
@@ -4315,6 +4315,32 @@
                             class="block px-3 py-2 rounded-lg text-sm text-slate-400 hover:bg-slate-800 hover:text-white whitespace-nowrap">{{ __('Data Gudang') }}</a>
                         <a href="{{ route('inventory.index') }}"
                             class="block px-3 py-2 rounded-lg text-sm text-slate-400 hover:bg-slate-800 hover:text-white whitespace-nowrap">{{ __('Stok & Penyesuaian') }}</a>
+                        <a href="{{ route('inventory.report') }}"
+                            class="block px-3 py-2 rounded-lg text-sm hover:bg-slate-800 hover:text-white whitespace-nowrap {{ request()->routeIs('inventory.report') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400' }}">
+                            {{ __('Laporan Stok & Gula') }}
+                        </a>
+                    </div> --}}
+                    <div id="sub-inventory"
+                        class="sub-menu-container hidden ml-4 pl-4 border-l border-slate-700 space-y-1 mb-2">
+                        <a href="{{ route('inventory.dashboard') }}"
+                            class="block px-3 py-2 rounded-lg text-sm hover:bg-slate-800 hover:text-white font-bold whitespace-nowrap {{ request()->routeIs('inventory.dashboard') ? 'bg-slate-800 text-teal-300' : 'text-teal-400' }}">
+                            <i data-feather="bar-chart-2" class="w-3 h-3 inline mr-1"></i>
+                            {{ __('Dashboard Inventory') }}
+                        </a>
+                        <a href="{{ route('warehouses.index') }}"
+                            class="block px-3 py-2 rounded-lg text-sm hover:bg-slate-800 hover:text-white whitespace-nowrap {{ request()->routeIs('warehouses.*') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400' }}">{{ __('Data Gudang') }}</a>
+                        <a href="{{ route('inventory.stockIn.index') }}"
+                            class="block px-3 py-2 rounded-lg text-sm hover:bg-slate-800 hover:text-white whitespace-nowrap {{ request()->routeIs('inventory.stockIn.index') ? 'bg-slate-800 text-emerald-300 font-semibold' : 'text-emerald-400' }}">
+                            <i data-feather="arrow-down-circle" class="w-3 h-3 inline mr-1"></i>
+                            {{ __('Barang Masuk') }}
+                        </a>
+                        <a href="{{ route('inventory.stockOut.index') }}"
+                            class="block px-3 py-2 rounded-lg text-sm hover:bg-slate-800 hover:text-white whitespace-nowrap {{ request()->routeIs('inventory.stockOut.index') ? 'bg-slate-800 text-rose-300 font-semibold' : 'text-rose-400' }}">
+                            <i data-feather="arrow-up-circle" class="w-3 h-3 inline mr-1"></i>
+                            {{ __('Barang Keluar') }}
+                        </a>
+                        <a href="{{ route('inventory.index') }}"
+                            class="block px-3 py-2 rounded-lg text-sm hover:bg-slate-800 hover:text-white whitespace-nowrap {{ request()->routeIs('inventory.index') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400' }}">{{ __('Stok & Penyesuaian') }}</a>
                         <a href="{{ route('inventory.report') }}"
                             class="block px-3 py-2 rounded-lg text-sm hover:bg-slate-800 hover:text-white whitespace-nowrap {{ request()->routeIs('inventory.report') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400' }}">
                             {{ __('Laporan Stok & Gula') }}

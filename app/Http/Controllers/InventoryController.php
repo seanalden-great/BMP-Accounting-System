@@ -578,8 +578,8 @@ class InventoryController extends Controller
             if ($sourceStock->quantity < $validated['quantity']) {
                 return redirect()->back()->withInput()->with('error', 'Gagal: Stok di Gudang Asal tidak mencukupi untuk dipindahkan.');
             }
-            $sourceStock->quantity -= $validated['quantity'];
-            $sourceStock->save();
+            // $sourceStock->quantity -= $validated['quantity'];
+            // $sourceStock->save();
 
             // 2. Tambah Stok Gudang Tujuan
             // $destStock = ProductStock::firstOrCreate(
@@ -888,7 +888,8 @@ class InventoryController extends Controller
             );
 
             DB::commit();
-            return redirect()->route('inventory.index')->with('success', 'Barang keluar berhasil dicatat dan stok telah dikurangi.');
+            // return redirect()->route('inventory.index')->with('success', 'Barang keluar berhasil dicatat dan stok telah dikurangi.');
+            return redirect()->back()->with('success', 'Barang keluar berhasil dicatat dan stok telah dikurangi.');
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()->back()->withInput()->with('error', 'Gagal memproses barang keluar: ' . $e->getMessage());
@@ -962,7 +963,8 @@ class InventoryController extends Controller
             );
 
             DB::commit();
-            return redirect()->route('inventory.index')->with('success', 'Transaksi berhasil disetujui! Stok telah dipotong dan jurnal tercatat.');
+            // return redirect()->route('inventory.index')->with('success', 'Transaksi berhasil disetujui! Stok telah dipotong dan jurnal tercatat.');
+            return redirect()->back()->with('success', 'Transaksi berhasil disetujui! Stok telah dipotong dan jurnal tercatat.');
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()->back()->with('error', 'Gagal menyetujui transaksi: ' . $e->getMessage());
@@ -1353,10 +1355,48 @@ class InventoryController extends Controller
             );
 
             DB::commit();
-            return redirect()->route('inventory.index')->with('success', "Barang Masuk berhasil! Stok {$product->name} di {$warehouse->name} bertambah +{$qty} {$product->unit}.");
+            // return redirect()->route('inventory.index')->with('success', "Barang Masuk berhasil! Stok {$product->name} di {$warehouse->name} bertambah +{$qty} {$product->unit}.");
+            return redirect()->back()->with('success', "Barang Masuk berhasil! Stok {$product->name} di {$warehouse->name} bertambah +{$qty} {$product->unit}.");
         } catch (\Exception $e) {
             DB::rollBack();
             return redirect()->back()->withInput()->with('error', 'Gagal memproses barang masuk: ' . $e->getMessage());
         }
+    }
+
+    // Halaman Khusus Barang Masuk
+    public function stockInIndex()
+    {
+        $stockIns = StockAdjustment::with(['product', 'warehouse'])
+            ->where(function ($q) {
+                $q->where('purpose', 'Barang Masuk')
+                  ->orWhere('reason', 'LIKE', '[MASUK%');
+            })
+            ->orderBy('date', 'desc')
+            ->orderBy('id', 'desc')
+            ->get();
+
+        $products = Product::orderBy('name', 'asc')->get();
+        $warehouses = Warehouse::orderBy('name', 'asc')->get();
+        $suppliers = Contact::where('type', 'Supplier')->orderBy('name', 'asc')->get();
+
+        return view('inventory.stock_in', compact('stockIns', 'products', 'warehouses', 'suppliers'));
+    }
+
+    // Halaman Khusus Barang Keluar
+    public function stockOutIndex()
+    {
+        $stockOuts = StockAdjustment::with(['product', 'warehouse'])
+            ->where(function ($q) {
+                $q->whereIn('purpose', ['Produksi', 'Penjualan', 'Rusak'])
+                  ->orWhere('reason', 'LIKE', '[KELUAR%');
+            })
+            ->orderBy('date', 'desc')
+            ->orderBy('id', 'desc')
+            ->get();
+
+        $products = Product::orderBy('name', 'asc')->get();
+        $warehouses = Warehouse::orderBy('name', 'asc')->get();
+
+        return view('inventory.stock_out', compact('stockOuts', 'products', 'warehouses'));
     }
 }
