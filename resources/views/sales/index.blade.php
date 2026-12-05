@@ -5196,8 +5196,8 @@ $products = \App\Models\Product::all();
                     class="flex flex-col flex-1 overflow-hidden" onsubmit="unformatRibuan(this)">
                     @csrf
                     <div class="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
-                        <div
-                            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 bg-slate-50 dark:bg-slate-900/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700">
+                        {{-- <div
+                            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 bg-slate-50 dark:bg-slate-900/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700">
                             <div class="lg:col-span-2">
                                 <div class="flex justify-between items-center mb-1">
                                     <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300">Pilih
@@ -5231,6 +5231,65 @@ $products = \App\Models\Product::all();
                                 <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Jatuh
                                     Tempo</label>
                                 <input type="date" name="due_date" required value="{{ date('Y-m-d') }}"
+                                    class="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 dark:color-scheme-dark">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">No.
+                                    Referensi</label>
+                                <input type="text" value="{{ $nextDocNumber ?? '' }}" disabled
+                                    class="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm outline-none bg-slate-100 dark:bg-slate-600 text-slate-500 dark:text-slate-400 font-bold cursor-not-allowed text-center">
+                                <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1 font-medium">Diisi otomatis
+                                    oleh sistem.</p>
+                            </div>
+                        </div> --}}
+
+                        <div
+                            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 bg-slate-50 dark:bg-slate-900/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700">
+                            <div class="lg:col-span-2">
+                                <div class="flex justify-between items-center mb-1">
+                                    <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300">Pilih
+                                        Pelanggan</label>
+                                    <button type="button" onclick="openContactModal()"
+                                        class="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 hover:underline flex items-center gap-1">
+                                        <i data-feather="plus" class="w-3 h-3"></i> Tambah Baru
+                                    </button>
+                                </div>
+                                <select name="contact_id" id="contactDropdown" required
+                                    class="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200">
+                                    <option value="" disabled selected>-- Pilih Customer --</option>
+                                    @foreach ($customers as $c)
+                                        <option value="{{ $c->id }}">{{ $c->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Tanggal
+                                    SO</label>
+                                <input type="date" name="date" id="soDate" required value="{{ date('Y-m-d') }}"
+                                    onchange="syncDueDateFromDays()"
+                                    class="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 dark:color-scheme-dark">
+                                <style>
+                                    .dark\:color-scheme-dark::-webkit-calendar-picker-indicator {
+                                        filter: invert(1);
+                                    }
+                                </style>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Tempo
+                                    (Hari)</label>
+                                <div class="relative">
+                                    <input type="number" id="soDueDays" min="0" value="0" placeholder="0"
+                                        oninput="syncDueDateFromDays()"
+                                        class="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 pr-11 text-sm font-bold text-center outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200">
+                                    <span
+                                        class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 pointer-events-none">Hari</span>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Jatuh
+                                    Tempo</label>
+                                <input type="date" name="due_date" id="soDueDate" required value="{{ date('Y-m-d') }}"
+                                    onchange="syncDaysFromDueDate()"
                                     class="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 dark:color-scheme-dark">
                             </div>
                             <div>
@@ -5772,6 +5831,47 @@ $products = \App\Models\Product::all();
                 btn.innerHTML = '<i data-feather="save" class="w-4 h-4"></i> Simpan Kontak';
                 feather.replace();
             }
+        }
+
+        // --- SINKRONISASI 2 ARAH: TEMPO (HARI) <-> TANGGAL JATUH TEMPO ---
+        function parseLocalDate(dateStr) {
+            if (!dateStr) return new Date();
+            const [y, m, d] = dateStr.split('-').map(Number);
+            return new Date(y, m - 1, d);
+        }
+
+        function formatLocalDate(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function syncDueDateFromDays() {
+            const baseInput = document.getElementById('soDate');
+            const daysInput = document.getElementById('soDueDays');
+            const dueInput  = document.getElementById('soDueDate');
+            if (!baseInput || !daysInput || !dueInput) return;
+
+            const days = parseInt(daysInput.value, 10);
+            if (isNaN(days) || days < 0) return;
+
+            const baseDate = parseLocalDate(baseInput.value);
+            baseDate.setDate(baseDate.getDate() + days);
+            dueInput.value = formatLocalDate(baseDate);
+        }
+
+        function syncDaysFromDueDate() {
+            const baseInput = document.getElementById('soDate');
+            const daysInput = document.getElementById('soDueDays');
+            const dueInput  = document.getElementById('soDueDate');
+            if (!baseInput || !daysInput || !dueInput || !dueInput.value) return;
+
+            const baseDate = parseLocalDate(baseInput.value);
+            const dueDate  = parseLocalDate(dueInput.value);
+            const diffDays = Math.round((dueDate - baseDate) / (1000 * 60 * 60 * 24));
+
+            daysInput.value = diffDays >= 0 ? diffDays : 0;
         }
     </script>
 @endsection
