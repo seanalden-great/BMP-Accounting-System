@@ -4977,6 +4977,7 @@ $products = \App\Models\Product::all();
                             <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Tanggal</th>
                             <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">No. Referensi</th>
                             <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Pelanggan</th>
+                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Produk</th>
                             <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Jatuh Tempo</th>
                             <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-right">Total
                                 Penjualan</th>
@@ -4994,6 +4995,38 @@ $products = \App\Models\Product::all();
                                     {{ $so->reference_no ?: '-' }}</td>
                                 <td class="p-4 text-sm font-medium text-indigo-700 dark:text-indigo-400">
                                     {{ $so->contact->name }}</td>
+                                <td class="p-4 text-xs text-slate-700 dark:text-slate-300 max-w-[240px]">
+                                    @if ($so->items->count() === 1)
+                                        @php $firstItem = $so->items->first(); @endphp
+                                        <div class="font-semibold text-slate-800 dark:text-slate-200 truncate"
+                                            title="{{ $firstItem->product->name ?? $firstItem->product_sku }}">
+                                            {{ $firstItem->product->name ?? $firstItem->product_sku }}
+                                        </div>
+                                        <span class="text-[11px] text-slate-500 dark:text-slate-400">
+                                            {{ number_format($firstItem->quantity, 0, ',', '.') }}
+                                            {{ $firstItem->product->unit ?? 'Unit' }}
+                                        </span>
+                                    @elseif ($so->items->count() > 1)
+                                        <ul class="space-y-1">
+                                            @foreach ($so->items as $item)
+                                                <li
+                                                    class="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-700/50 px-2 py-1 rounded border border-slate-100 dark:border-slate-600/50">
+                                                    <span class="font-medium text-slate-800 dark:text-slate-200 truncate"
+                                                        title="{{ $item->product->name ?? $item->product_sku }}">
+                                                        • {{ $item->product->name ?? $item->product_sku }}
+                                                    </span>
+                                                    <span
+                                                        class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
+                                                        {{ number_format($item->quantity, 0, ',', '.') }}
+                                                        {{ $item->product->unit ?? '' }}
+                                                    </span>
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    @else
+                                        <span class="text-slate-400">-</span>
+                                    @endif
+                                </td>
                                 <td class="p-4 text-sm">
                                     @if ($so->due_date)
                                         <span
@@ -5028,7 +5061,8 @@ $products = \App\Models\Product::all();
                                         <span
                                             class="px-3 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-800 dark:text-rose-400 rounded-full text-xs font-bold whitespace-nowrap"><i
                                                 data-feather="corner-down-left" class="w-3 h-3 inline mr-1"></i>Diretur
-                                            (Kembali)</span>
+                                            (Kembali)
+                                        </span>
                                     @else
                                         <span
                                             class="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold whitespace-nowrap">{{ $so->status }}</span>
@@ -5265,8 +5299,8 @@ $products = \App\Models\Product::all();
                             <div>
                                 <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Tanggal
                                     SO</label>
-                                <input type="date" name="date" id="soDate" required value="{{ date('Y-m-d') }}"
-                                    onchange="syncDueDateFromDays()"
+                                <input type="date" name="date" id="soDate" required
+                                    value="{{ date('Y-m-d') }}" onchange="syncDueDateFromDays()"
                                     class="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 dark:color-scheme-dark">
                                 <style>
                                     .dark\:color-scheme-dark::-webkit-calendar-picker-indicator {
@@ -5288,8 +5322,8 @@ $products = \App\Models\Product::all();
                             <div>
                                 <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Jatuh
                                     Tempo</label>
-                                <input type="date" name="due_date" id="soDueDate" required value="{{ date('Y-m-d') }}"
-                                    onchange="syncDaysFromDueDate()"
+                                <input type="date" name="due_date" id="soDueDate" required
+                                    value="{{ date('Y-m-d') }}" onchange="syncDaysFromDueDate()"
                                     class="w-full border border-slate-300 dark:border-slate-600 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 dark:color-scheme-dark">
                             </div>
                             <div>
@@ -5544,29 +5578,29 @@ $products = \App\Models\Product::all();
             });
 
             // tr.innerHTML = `
-            //     <td class="p-1 border dark:border-slate-600">
-            //         <select name="items[${rowIdx}][product_sku]" id="product_select_${rowIdx}" required class="w-full p-1.5 text-sm outline-none bg-transparent font-medium dark:text-slate-200">
-            //             ${selectOptions}
-            //         </select>
-            //     </td>
-            //     <td class="p-1 border dark:border-slate-600">
-            //         <input type="text" name="items[${rowIdx}][quantity]" id="qty_${rowIdx}" value="1" required oninput="formatRibuan(this); calcSub(${rowIdx})" class="format-ribuan w-full p-1.5 text-sm text-center outline-none bg-transparent font-bold dark:text-slate-200">
-            //     </td>
-            //     <td class="p-1 border dark:border-slate-600">
-            //         <input type="text" name="items[${rowIdx}][price]" id="price_${rowIdx}" required oninput="formatRibuan(this); calcSub(${rowIdx})" class="format-ribuan w-full p-1.5 text-sm text-right outline-none bg-transparent font-medium dark:text-slate-200">
-            //     </td>
-            //     <td class="p-1 border dark:border-slate-600 text-center">
-            //         <select name="items[${rowIdx}][tax_rate]" id="tax_${rowIdx}" onchange="calcSub(${rowIdx})" class="w-full p-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 outline-none bg-transparent text-center">
-            //             <option value="0">0%</option>
-            //             <option value="11">11%</option>
-            //             <option value="12" selected>12%</option>
-            //         </select>
-            //     </td>
-            //     <td class="p-2 border dark:border-slate-600 text-right text-sm font-bold bg-slate-50 dark:bg-slate-700/50 subtotal-text text-slate-800 dark:text-white" id="subtext_${rowIdx}">Rp 0</td>
-            //     <td class="p-1 border dark:border-slate-600 text-center bg-red-50 dark:bg-red-900/20">
-            //         <button type="button" onclick="this.closest('tr').remove(); calcGrand();" class="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300" title="Hapus Baris"><i data-feather="trash-2" class="w-4 h-4 mx-auto"></i></button>
-            //     </td>
-            // `;
+        //     <td class="p-1 border dark:border-slate-600">
+        //         <select name="items[${rowIdx}][product_sku]" id="product_select_${rowIdx}" required class="w-full p-1.5 text-sm outline-none bg-transparent font-medium dark:text-slate-200">
+        //             ${selectOptions}
+        //         </select>
+        //     </td>
+        //     <td class="p-1 border dark:border-slate-600">
+        //         <input type="text" name="items[${rowIdx}][quantity]" id="qty_${rowIdx}" value="1" required oninput="formatRibuan(this); calcSub(${rowIdx})" class="format-ribuan w-full p-1.5 text-sm text-center outline-none bg-transparent font-bold dark:text-slate-200">
+        //     </td>
+        //     <td class="p-1 border dark:border-slate-600">
+        //         <input type="text" name="items[${rowIdx}][price]" id="price_${rowIdx}" required oninput="formatRibuan(this); calcSub(${rowIdx})" class="format-ribuan w-full p-1.5 text-sm text-right outline-none bg-transparent font-medium dark:text-slate-200">
+        //     </td>
+        //     <td class="p-1 border dark:border-slate-600 text-center">
+        //         <select name="items[${rowIdx}][tax_rate]" id="tax_${rowIdx}" onchange="calcSub(${rowIdx})" class="w-full p-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 outline-none bg-transparent text-center">
+        //             <option value="0">0%</option>
+        //             <option value="11">11%</option>
+        //             <option value="12" selected>12%</option>
+        //         </select>
+        //     </td>
+        //     <td class="p-2 border dark:border-slate-600 text-right text-sm font-bold bg-slate-50 dark:bg-slate-700/50 subtotal-text text-slate-800 dark:text-white" id="subtext_${rowIdx}">Rp 0</td>
+        //     <td class="p-1 border dark:border-slate-600 text-center bg-red-50 dark:bg-red-900/20">
+        //         <button type="button" onclick="this.closest('tr').remove(); calcGrand();" class="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300" title="Hapus Baris"><i data-feather="trash-2" class="w-4 h-4 mx-auto"></i></button>
+        //     </td>
+        // `;
 
             tr.innerHTML = `
                 <td class="p-1 border dark:border-slate-600">
@@ -5673,7 +5707,10 @@ $products = \App\Models\Product::all();
             let taxAmount = dpp * (taxRate / 100);
             let sub = dpp + taxAmount;
 
-            document.getElementById(`subtext_${idx}`).innerText = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(sub);
+            document.getElementById(`subtext_${idx}`).innerText = new Intl.NumberFormat('id-ID', {
+                style: 'currency',
+                currency: 'IDR'
+            }).format(sub);
             calcGrand();
         }
 
@@ -5692,7 +5729,10 @@ $products = \App\Models\Product::all();
                 let taxAmount = dpp * (taxRate / 100);
                 total += (dpp + taxAmount);
             });
-            document.getElementById('grandTotalText').innerText = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(total);
+            document.getElementById('grandTotalText').innerText = new Intl.NumberFormat('id-ID', {
+                style: 'currency',
+                currency: 'IDR'
+            }).format(total);
         }
 
         document.addEventListener("DOMContentLoaded", function() {
@@ -5850,7 +5890,7 @@ $products = \App\Models\Product::all();
         function syncDueDateFromDays() {
             const baseInput = document.getElementById('soDate');
             const daysInput = document.getElementById('soDueDays');
-            const dueInput  = document.getElementById('soDueDate');
+            const dueInput = document.getElementById('soDueDate');
             if (!baseInput || !daysInput || !dueInput) return;
 
             const days = parseInt(daysInput.value, 10);
@@ -5864,11 +5904,11 @@ $products = \App\Models\Product::all();
         function syncDaysFromDueDate() {
             const baseInput = document.getElementById('soDate');
             const daysInput = document.getElementById('soDueDays');
-            const dueInput  = document.getElementById('soDueDate');
+            const dueInput = document.getElementById('soDueDate');
             if (!baseInput || !daysInput || !dueInput || !dueInput.value) return;
 
             const baseDate = parseLocalDate(baseInput.value);
-            const dueDate  = parseLocalDate(dueInput.value);
+            const dueDate = parseLocalDate(dueInput.value);
             const diffDays = Math.round((dueDate - baseDate) / (1000 * 60 * 60 * 24));
 
             daysInput.value = diffDays >= 0 ? diffDays : 0;

@@ -2942,9 +2942,16 @@ class SaleController extends Controller
         }
     }
 
+    // public function showDeliveries()
+    // {
+    //     $deliveries = Sale::with('contact')->where('status', 'Pengiriman')->orderBy('date', 'desc')->get();
+    //     $pendingOrders = Sale::with(['contact', 'items.product'])->where('status', 'Pesanan')->get();
+    //     return view('sales.delivery', compact('deliveries', 'pendingOrders'));
+    // }
+
     public function showDeliveries()
     {
-        $deliveries = Sale::with('contact')->where('status', 'Pengiriman')->orderBy('date', 'desc')->get();
+        $deliveries = Sale::with(['contact', 'items.product'])->where('status', 'Pengiriman')->orderBy('date', 'desc')->get();
         $pendingOrders = Sale::with(['contact', 'items.product'])->where('status', 'Pesanan')->get();
         return view('sales.delivery', compact('deliveries', 'pendingOrders'));
     }
@@ -3313,7 +3320,7 @@ class SaleController extends Controller
     // Update Umur Piutang agar menghitung SISA TAGIHAN (total - paid_amount)
     public function receivableAging()
     {
-        $unpaidSales = Sale::with('contact')
+        $unpaidSales = Sale::with('contact', 'items.product')
             ->whereIn('status', ['Pengiriman', 'Dibayar Sebagian'])
             ->orderBy('due_date', 'asc')
             ->get();
@@ -3368,7 +3375,8 @@ class SaleController extends Controller
                 'due_date'     => $sale->due_date,
                 'total'        => $remaining,
                 'category'     => $category,
-                'days_overdue' => $daysOverdue
+                'days_overdue' => $daysOverdue,
+                'items'        => $sale->items
             ];
         }
 
