@@ -1714,29 +1714,13 @@
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {{-- <div>
+                        <div>
                             <label class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">Tipe Pembayaran</label>
                             <select name="payment_type" id="invPaymentType" required class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 rounded-lg p-3 outline-none focus:ring-2 focus:ring-rose-500 font-bold text-slate-800 dark:text-slate-200 shadow-sm">
                                 <option value="DP">DP / Uang Muka</option>
                                 <option value="Cicilan">Cicilan / Termin</option>
                                 <option value="Pelunasan" selected>Pelunasan</option>
                             </select>
-                        </div> --}}
-                        <div>
-                            <label class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">Tanggal Pembayaran / Jatuh Tempo</label>
-                            <div class="grid grid-cols-12 gap-2">
-                                <div class="col-span-5 relative">
-                                    <input type="number" id="invDueDays" value="0" oninput="syncDateFromDays()"
-                                        placeholder="0"
-                                        class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-3 pr-11 outline-none focus:ring-2 focus:ring-rose-500 font-bold text-center shadow-sm transition-colors">
-                                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">Hari</span>
-                                </div>
-                                <div class="col-span-7">
-                                    <input type="date" name="due_date" id="invPaymentDate" required value="{{ date('Y-m-d') }}"
-                                        onchange="syncDaysFromDate()" oninput="syncDaysFromDate()"
-                                        class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-3 outline-none focus:ring-2 focus:ring-rose-500 font-medium shadow-sm transition-colors dark:color-scheme-dark">
-                                </div>
-                            </div>
                         </div>
                         <div>
                             <label class="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">Nominal Diterima (Rp)</label>
@@ -1914,7 +1898,6 @@
         setTimeout(() => {
             modal.classList.add('hidden');
             document.getElementById('invForm').reset();
-            document.getElementById('invDueDays').value = 0;
             document.getElementById('invForm').action = '#';
             document.getElementById('invRemainingHint').innerText = 'Sisa tagihan: Rp 0';
         }, 150);
@@ -1936,50 +1919,6 @@
         content.classList.remove('scale-100');
         content.classList.add('scale-95');
         setTimeout(() => { modal.classList.add('hidden'); }, 150);
-    }
-
-    // Helper tanggal lokal (mencegah selisih 1 hari karena zona waktu UTC)
-    function getLocalToday() {
-        const now = new Date();
-        return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    }
-
-    function formatDateYMD(dateObj) {
-        const y = dateObj.getFullYear();
-        const m = String(dateObj.getMonth() + 1).padStart(2, '0');
-        const d = String(dateObj.getDate()).padStart(2, '0');
-        return `${y}-${m}-${d}`;
-    }
-
-    // 1. Jika user mengisi angka HARI -> otomatis hitung TANGGAL
-    function syncDateFromDays() {
-        const daysInput = document.getElementById('invDueDays');
-        const dateInput = document.getElementById('invPaymentDate');
-        if (daysInput.value === '') return;
-
-        const days = parseInt(daysInput.value, 10);
-        if (isNaN(days)) return;
-
-        const targetDate = getLocalToday();
-        targetDate.setDate(targetDate.getDate() + days);
-        dateInput.value = formatDateYMD(targetDate);
-    }
-
-    // 2. Jika user memilih TANGGAL -> otomatis hitung selisih HARI dari hari ini
-    function syncDaysFromDate() {
-        const daysInput = document.getElementById('invDueDays');
-        const dateInput = document.getElementById('invPaymentDate');
-        if (!dateInput.value) {
-            daysInput.value = '';
-            return;
-        }
-
-        const [y, m, d] = dateInput.value.split('-').map(Number);
-        const selectedDate = new Date(y, m - 1, d);
-        const today = getLocalToday();
-
-        const diffDays = Math.round((selectedDate - today) / (1000 * 60 * 60 * 24));
-        daysInput.value = diffDays;
     }
 </script>
 @endsection
