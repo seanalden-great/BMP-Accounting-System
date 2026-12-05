@@ -4485,8 +4485,8 @@
     <div class="flex-1 flex flex-col min-w-0">
 
         <!-- HEADER KONTEN (TERMASUK TOMBOL DARK MODE & LONCENG) -->
-        <header
-            class="bg-white dark:bg-slate-800 h-16 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between px-4 sticky top-0 z-10 shrink-0 transition-colors duration-300">
+        <header {{-- class="bg-white dark:bg-slate-800 h-16 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between px-4 sticky top-0 z-10 shrink-0 transition-colors duration-300"> --}}
+            class="bg-white dark:bg-slate-800 h-16 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between px-4 sticky top-0 z-40 shrink-0 transition-colors duration-300">
             <div></div>
             <div class="flex items-center gap-4">
                 <span class="text-xs font-bold text-orange-400 hidden md:block">PT BERLIANMANDIRI PERKASA</span>
@@ -4502,7 +4502,7 @@
                     </button>
 
                     <!-- TOMBOL GANTI BAHASA -->
-                    <div class="relative group">
+                    {{-- <div class="relative group">
                         <button
                             class="hover:text-blue-600 dark:hover:text-amber-400 relative p-1.5 transition-colors font-bold text-xs flex items-center gap-1">
                             <i data-feather="globe" class="w-4 h-4"></i>
@@ -4668,6 +4668,197 @@
                                         {{ __('Selamat! Tidak ada tagihan mendesak.') }}
                                     </div>
                                 @endif
+                            </div>
+                        </div>
+                    </div> --}}
+
+                    <!-- TOMBOL GANTI BAHASA -->
+                    <div class="relative group">
+                        <button
+                            class="hover:text-blue-600 dark:hover:text-amber-400 relative p-1.5 transition-colors font-bold text-xs flex items-center gap-1">
+                            <i data-feather="globe" class="w-4 h-4"></i>
+                            {{ strtoupper(app()->getLocale()) }}
+                        </button>
+                        <div
+                            class="absolute right-0 top-full pt-2 w-32 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-[60]">
+                            <div
+                                class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+                                <a href="{{ route('lang.switch', 'id') }}"
+                                    class="block px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 {{ app()->getLocale() == 'id' ? 'font-bold text-blue-600 dark:text-blue-400' : '' }}">
+                                    🇮🇩 Indonesia
+                                </a>
+                                <a href="{{ route('lang.switch', 'en') }}"
+                                    class="block px-4 py-2 text-sm text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 {{ app()->getLocale() == 'en' ? 'font-bold text-blue-600 dark:text-blue-400' : '' }}">
+                                    🇬🇧 English
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- DROPDOWN LONCENG NOTIFIKASI -->
+                    <div class="relative group">
+                        <button class="hover:text-blue-600 dark:hover:text-blue-400 relative p-1.5 transition-colors">
+                            <i data-feather="bell" class="w-5 h-5"></i>
+                            @if ($totalAlertGlobal > 0)
+                                <span
+                                    class="absolute top-0 right-0 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white border border-white dark:border-slate-800">{{ $totalAlertGlobal }}</span>
+                            @endif
+                        </button>
+
+                        <!-- Isi Dropdown Lonceng -->
+                        <div
+                            class="absolute right-0 top-full pt-2 w-80 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-[60]">
+                            <div
+                                class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden">
+                                <div class="bg-slate-800 border-b border-slate-700 p-3">
+                                    <h4 class="font-bold text-white text-sm">{{ __('Pusat Notifikasi Keuangan') }}
+                                    </h4>
+                                </div>
+                                <div class="max-h-80 overflow-y-auto custom-scrollbar p-0">
+                                    {{-- ... isi notifikasi OVERDUE, TODAY, UPCOMING tetap sama seperti sebelumnya ... --}}
+                                    @if ($totalAlertGlobal > 0)
+
+                                        <!-- OVERDUE LIST -->
+                                        @if ($poOverdueG->count() > 0 || $soOverdueG->count() > 0)
+                                            <div
+                                                class="bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-400 text-xs font-black px-4 py-2 uppercase border-b border-red-100 dark:border-red-900/30">
+                                                {{ __('Lewat Tempo (Menunggak)') }}
+                                            </div>
+                                            @foreach ($poOverdueG as $po)
+                                                <button type="button"
+                                                    onclick="openQuickPay('po', {{ $po->id }}, '{{ $po->reference_no ?: 'PO #' . $po->id }}', {{ $po->total }}, false)"
+                                                    class="w-full text-left block p-4 border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                                                    <p class="text-xs font-bold text-red-600 dark:text-red-400 mb-1">
+                                                        {{ __('Tagihan Pembelian (Hutang)') }}</p>
+                                                    <p
+                                                        class="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                                                        {{ $po->reference_no ?: 'PO #' . $po->id }} -
+                                                        {{ $po->contact->name }}</p>
+                                                    <p
+                                                        class="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
+                                                        <i data-feather="clock" class="w-3 h-3 inline"></i>
+                                                        {{ __('Tempo: ') }}
+                                                        {{ \Carbon\Carbon::parse($po->due_date)->translatedFormat('d M Y') }}
+                                                    </p>
+                                                </button>
+                                            @endforeach
+                                            @foreach ($soOverdueG as $so)
+                                                <button type="button"
+                                                    onclick="openQuickPay('so', {{ $so->id }}, '{{ $so->reference_no ?: 'SO #' . $so->id }}', {{ $so->total }}, true)"
+                                                    class="w-full text-left block p-4 border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                                                    <p class="text-xs font-bold text-blue-600 dark:text-blue-400 mb-1">
+                                                        {{ __('Tagihan Penjualan (Piutang)') }}</p>
+                                                    <p
+                                                        class="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                                                        {{ $so->reference_no ?: 'SO #' . $so->id }} -
+                                                        {{ $so->contact->name }}</p>
+                                                    <p
+                                                        class="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
+                                                        <i data-feather="clock" class="w-3 h-3 inline"></i>
+                                                        {{ __('Tempo: ') }}
+                                                        {{ \Carbon\Carbon::parse($so->due_date)->translatedFormat('d M Y') }}
+                                                    </p>
+                                                </button>
+                                            @endforeach
+                                        @endif
+
+                                        <!-- TODAY LIST -->
+                                        @if ($poTodayG->count() > 0 || $soTodayG->count() > 0)
+                                            <div
+                                                class="bg-orange-50 dark:bg-orange-900/20 text-orange-800 dark:text-orange-400 text-xs font-black px-4 py-2 uppercase border-b border-orange-100 dark:border-orange-900/30 border-t">
+                                                {{ __('Jatuh Tempo Hari Ini') }}
+                                            </div>
+                                            @foreach ($poTodayG as $po)
+                                                <button type="button"
+                                                    onclick="openQuickPay('po', {{ $po->id }}, '{{ $po->reference_no ?: 'PO #' . $po->id }}', {{ $po->total }}, false)"
+                                                    class="w-full text-left block p-4 border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                                                    <p class="text-xs font-bold text-red-600 dark:text-red-400 mb-1">
+                                                        {{ __('Tagihan Pembelian (Hutang)') }}</p>
+                                                    <p
+                                                        class="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                                                        {{ $po->reference_no ?: 'PO #' . $po->id }} -
+                                                        {{ $po->contact->name }}</p>
+                                                    <p
+                                                        class="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
+                                                        <i data-feather="clock" class="w-3 h-3 inline"></i>
+                                                        {{ __('Tempo: ') }}
+                                                        {{ \Carbon\Carbon::parse($po->due_date)->translatedFormat('d M Y') }}
+                                                    </p>
+                                                </button>
+                                            @endforeach
+                                            @foreach ($soTodayG as $so)
+                                                <button type="button"
+                                                    onclick="openQuickPay('so', {{ $so->id }}, '{{ $so->reference_no ?: 'SO #' . $so->id }}', {{ $so->total }}, true)"
+                                                    class="w-full text-left block p-4 border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                                                    <p class="text-xs font-bold text-blue-600 dark:text-blue-400 mb-1">
+                                                        {{ __('Tagihan Penjualan (Piutang)') }}</p>
+                                                    <p
+                                                        class="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                                                        {{ $so->reference_no ?: 'SO #' . $so->id }} -
+                                                        {{ $so->contact->name }}</p>
+                                                    <p
+                                                        class="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
+                                                        <i data-feather="clock" class="w-3 h-3 inline"></i>
+                                                        {{ __('Tempo: ') }}
+                                                        {{ \Carbon\Carbon::parse($so->due_date)->translatedFormat('d M Y') }}
+                                                    </p>
+                                                </button>
+                                            @endforeach
+                                        @endif
+
+                                        <!-- UPCOMING LIST -->
+                                        @if ($poUpcomingG->count() > 0 || $soUpcomingG->count() > 0)
+                                            <div
+                                                class="bg-yellow-50 dark:bg-yellow-900/20 text-yellow-800 dark:text-yellow-400 text-xs font-black px-4 py-2 uppercase border-b border-yellow-100 dark:border-yellow-900/30 border-t">
+                                                {{ __('Mendekati H-7') }}
+                                            </div>
+                                            @foreach ($poUpcomingG as $po)
+                                                <button type="button"
+                                                    onclick="openQuickPay('po', {{ $po->id }}, '{{ $po->reference_no ?: 'PO #' . $po->id }}', {{ $po->total }}, false)"
+                                                    class="w-full text-left block p-4 border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                                                    <p class="text-xs font-bold text-red-600 dark:text-red-400 mb-1">
+                                                        {{ __('Tagihan Pembelian (Hutang)') }}</p>
+                                                    <p
+                                                        class="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                                                        {{ $po->reference_no ?: 'PO #' . $po->id }} -
+                                                        {{ $po->contact->name }}</p>
+                                                    <p
+                                                        class="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
+                                                        <i data-feather="clock"
+                                                            class="w-3 h-3 inline text-yellow-500"></i>
+                                                        {{ __('Jatuh Tempo: ') }}
+                                                        {{ \Carbon\Carbon::parse($po->due_date)->translatedFormat('d M Y') }}
+                                                    </p>
+                                                </button>
+                                            @endforeach
+                                            @foreach ($soUpcomingG as $so)
+                                                <button type="button"
+                                                    onclick="openQuickPay('so', {{ $so->id }}, '{{ $so->reference_no ?: 'SO #' . $so->id }}', {{ $so->total }}, true)"
+                                                    class="w-full text-left block p-4 border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                                                    <p class="text-xs font-bold text-blue-600 dark:text-blue-400 mb-1">
+                                                        {{ __('Tagihan Penjualan (Piutang)') }}</p>
+                                                    <p
+                                                        class="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                                                        {{ $so->reference_no ?: 'SO #' . $so->id }} -
+                                                        {{ $so->contact->name }}</p>
+                                                    <p
+                                                        class="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1">
+                                                        <i data-feather="clock"
+                                                            class="w-3 h-3 inline text-yellow-500"></i>
+                                                        {{ __('Jatuh Tempo: ') }}
+                                                        {{ \Carbon\Carbon::parse($so->due_date)->translatedFormat('d M Y') }}
+                                                    </p>
+                                                </button>
+                                            @endforeach
+                                        @endif
+                                    @else
+                                        <div
+                                            class="p-8 text-center text-slate-500 dark:text-slate-400 text-sm font-medium flex flex-col items-center">
+                                            <i data-feather="check-circle" class="w-8 h-8 text-emerald-400 mb-2"></i>
+                                            {{ __('Selamat! Tidak ada tagihan mendesak.') }}
+                                        </div>
+                                    @endif
+                                </div>
                             </div>
                         </div>
                     </div>
