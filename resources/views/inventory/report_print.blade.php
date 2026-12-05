@@ -137,7 +137,7 @@
         <div><b>Dicetak:</b> {{ now()->format('d/m/Y H:i') }}</div>
     </div>
 
-    <table>
+    {{-- <table>
         <thead>
             <tr>
                 <th style="width: 4%;">No</th>
@@ -152,30 +152,6 @@
                 <th style="width: 9%;">Status</th>
             </tr>
         </thead>
-        {{-- <tbody>
-            @forelse($rows as $i => $r)
-            <tr>
-                <td class="center">{{ $i + 1 }}</td>
-                <td class="center bold">{{ $r['sku'] }}</td>
-                <td class="bold">{{ $r['name'] }}</td>
-                <td class="center">{{ $r['category'] }}</td>
-                <td class="center">{{ $r['unit'] }}</td>
-                <td class="right" style="color: #059669;">{{ number_format($r['qty_in'], 0, ',', '.') }}</td>
-                <td class="right bold">{{ number_format($r['in_ton'], 2, ',', '.') }}</td>
-                <td class="right" style="color: #dc2626;">{{ number_format($r['qty_out'], 0, ',', '.') }}</td>
-                <td class="right bold">{{ number_format($r['current_stock'], 0, ',', '.') }}</td>
-            </tr>
-            @empty
-            <tr><td colspan="9" class="center" style="padding: 15px;">Tidak ada data.</td></tr>
-            @endforelse
-            <tr class="tfoot">
-                <td colspan="5" class="right">TOTAL KESELURUHAN</td>
-                <td class="right">{{ number_format($totalInQty, 0, ',', '.') }}</td>
-                <td class="right">{{ number_format($totalInTon, 2, ',', '.') }} Ton</td>
-                <td class="right">{{ number_format($totalOutQty, 0, ',', '.') }}</td>
-                <td class="right">{{ number_format($totalCurrentStock, 0, ',', '.') }}</td>
-            </tr>
-        </tbody> --}}
         @forelse($rows as $i => $r)
             @php
                 $isEmpty = $r['current_stock'] <= 0;
@@ -209,6 +185,60 @@
             <td class="right">{{ number_format($totalCurrentStock, 0, ',', '.') }}</td>
             <td class="center">-</td>
         </tr>
+    </table> --}}
+
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 9%;">Tanggal</th>
+                <th style="width: 4%;">No</th>
+                <th style="width: 9%;">SKU</th>
+                <th style="width: 19%;">Nama Barang</th>
+                <th style="width: 11%;">Kategori / PG</th>
+                <th style="width: 7%;">Satuan</th>
+                <th style="width: 9%;">Masuk (Qty)</th>
+                <th style="width: 9%;">Masuk (Ton)</th>
+                <th style="width: 8%;">Keluar (Qty)</th>
+                <th style="width: 8%;">Stok Akhir</th>
+                <th style="width: 7%;">Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse($rows as $i => $r)
+                @php
+                    $isEmpty = $r['current_stock'] <= 0;
+                    $isLow = $isEmpty || ($r['min_stock'] > 0 && $r['current_stock'] < $r['min_stock']);
+                @endphp
+                <tr style="{{ $isLow ? 'background-color: #fef2f2;' : '' }}">
+                    <td class="center">{{ !empty($r['last_date']) ? \Carbon\Carbon::parse($r['last_date'])->format('d/m/Y') : '-' }}</td>
+                    <td class="center">{{ $i + 1 }}</td>
+                    <td class="center bold">{{ $r['sku'] }}</td>
+                    <td class="bold">{{ $r['name'] }}</td>
+                    <td class="center">{{ $r['category'] }}</td>
+                    <td class="center">{{ $r['unit'] }}</td>
+                    <td class="right" style="color: #059669;">{{ number_format($r['qty_in'], 0, ',', '.') }}</td>
+                    <td class="right bold">{{ number_format($r['in_ton'], 2, ',', '.') }}</td>
+                    <td class="right" style="color: #dc2626;">{{ number_format($r['qty_out'], 0, ',', '.') }}</td>
+                    <td class="right bold" style="{{ $isLow ? 'color: #dc2626;' : '' }}">
+                        {{ number_format($r['current_stock'], 0, ',', '.') }}</td>
+                    <td class="center bold" style="color: {{ $isEmpty ? '#dc2626' : ($isLow ? '#d97706' : '#059669') }};">
+                        {{ $isEmpty ? 'HABIS' : ($isLow ? 'MENIPIS' : 'AMAN') }}
+                    </td>
+                </tr>
+            @empty
+                <tr>
+                    <td colspan="11" class="center" style="padding: 15px;">Tidak ada data.</td>
+                </tr>
+            @endforelse
+            <tr class="tfoot">
+                <td colspan="6" class="right">TOTAL KESELURUHAN</td>
+                <td class="right">{{ number_format($totalInQty, 0, ',', '.') }}</td>
+                <td class="right">{{ number_format($totalInTon, 2, ',', '.') }} Ton</td>
+                <td class="right">{{ number_format($totalOutQty, 0, ',', '.') }}</td>
+                <td class="right">{{ number_format($totalCurrentStock, 0, ',', '.') }}</td>
+                <td class="center">-</td>
+            </tr>
+        </tbody>
     </table>
 
     <div class="sign-box">

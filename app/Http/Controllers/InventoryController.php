@@ -1097,7 +1097,30 @@ class InventoryController extends Controller
             $totalOutTon += $outTon;
             $totalCurrentStock += $currentStock;
 
+            // Cari tanggal mutasi terakhir (Masuk / Keluar) pada periode ini
+            $lastPoDate = PurchaseItem::where('product_sku', $p->sku)
+                ->join('purchases', 'purchase_items.purchase_id', '=', 'purchases.id')
+                ->whereBetween('purchases.date', [$startDate, $endDate])
+                ->when($whNameFilter, fn($q) => $q->where('purchases.notes', 'LIKE', '%' . $whNameFilter . '%'))
+                ->max('purchases.date');
+
+            $lastSoDate = SaleItem::where('product_sku', $p->sku)
+                ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
+                ->whereBetween('sales.date', [$startDate, $endDate])
+                ->when($whNameFilter, fn($q) => $q->where('sales.notes', 'LIKE', '%' . $whNameFilter . '%'))
+                ->max('sales.date');
+
+            $lastAdjDate = StockAdjustment::where('product_sku', $p->sku)
+                ->whereBetween('date', [$startDate, $endDate])
+                ->where('status', 'Approved')
+                ->where('reason', 'NOT LIKE', '%[MUTASI%')
+                ->when($warehouseId, fn($q) => $q->where('warehouse_id', $warehouseId))
+                ->max('date');
+
+            $lastDate = collect([$lastPoDate, $lastSoDate, $lastAdjDate])->filter()->max();
+
             $rows[] = [
+                'last_date'     => $lastDate,
                 'sku'           => $p->sku,
                 'name'          => $p->name,
                 'category'      => $p->category ?: '-',

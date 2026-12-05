@@ -247,6 +247,7 @@
             <table class="w-full text-left border-collapse min-w-[950px]">
                 <thead class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 text-xs uppercase text-slate-600 dark:text-slate-300">
                     <tr>
+                        <th class="p-4 font-semibold">{{ __('Tanggal') }}</th>
                         <th class="p-4 font-semibold">SKU</th>
                         <th class="p-4 font-semibold">{{ __('Nama Barang') }}</th>
                         <th class="p-4 font-semibold">{{ __('Kategori / PG') }}</th>
@@ -266,6 +267,9 @@
                     @endphp
                     <tr data-low="{{ $isLow ? '1' : '0' }}"
                         class="report-row border-b border-slate-50 dark:border-slate-700 transition-colors {{ $isLow ? 'bg-red-50/50 dark:bg-red-900/15 hover:bg-red-50 dark:hover:bg-red-900/25' : 'hover:bg-slate-50 dark:hover:bg-slate-700/50' }}">
+                        <td class="p-4 text-sm font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                            {{ !empty($r['last_date']) ? \Carbon\Carbon::parse($r['last_date'])->format('d/m/Y') : '-' }}
+                        </td>
                         <td class="p-4 text-sm font-mono font-bold {{ $isLow ? 'text-red-600 dark:text-red-400' : 'text-blue-600 dark:text-blue-400' }}">{{ $r['sku'] }}</td>
                         <td class="p-4 text-sm font-bold text-slate-800 dark:text-white">{{ $r['name'] }}</td>
                         <td class="p-4 text-sm text-slate-600 dark:text-slate-400">{{ $r['category'] }}</td>
