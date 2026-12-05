@@ -2495,17 +2495,89 @@ class SaleController extends Controller
         return view('sales.index', compact('sales', 'nextDocNumber'));
     }
 
+    // public function store(Request $request)
+    // {
+    //     $validated = $request->validate([
+    //         'date'         => 'required|date',
+    //         'due_date'     => 'nullable|date',
+    //         'contact_id'   => 'required|exists:contacts,id',
+    //         'notes'        => 'nullable|string',
+    //         'items'        => 'required|array|min:1',
+    //         'items.*.product_sku' => 'required|exists:products,sku',
+    //         'items.*.quantity'    => 'required|integer|min:1',
+    //         'items.*.price'       => 'required|numeric|min:0',
+    //         'items.*.tax_rate'    => 'required|integer|in:0,11,12',
+    //     ]);
+
+    //     DB::beginTransaction();
+
+    //     try {
+    //         $action = $request->input('action', 'so');
+    //         $prefix = ($action === 'quotation') ? 'QT' : 'SO';
+    //         $status = ($action === 'quotation') ? 'Penawaran' : 'Menunggu Persetujuan';
+
+    //         $refNo = $this->generateDocNumber($prefix, $validated['date']);
+
+    //         $sale = Sale::create([
+    //             'date'         => $validated['date'],
+    //             'due_date'     => $validated['due_date'] ?? $validated['date'],
+    //             'reference_no' => $refNo,
+    //             'contact_id'   => $validated['contact_id'],
+    //             'status'       => $status,
+    //             'notes'        => $validated['notes'] ?? '',
+    //             'total'        => 0,
+    //             'total_tax'    => 0,
+    //         ]);
+
+    //         $grandTotal = 0;
+    //         $grandTax = 0;
+
+    //         foreach ($validated['items'] as $item) {
+    //             $dpp = $item['quantity'] * $item['price'];
+    //             $taxAmount = $dpp * ($item['tax_rate'] / 100);
+    //             $subTotal = $dpp + $taxAmount;
+
+    //             $grandTax += $taxAmount;
+    //             $grandTotal += $subTotal;
+
+    //             SaleItem::create([
+    //                 'sale_id'     => $sale->id,
+    //                 'product_sku' => $item['product_sku'],
+    //                 'quantity'    => $item['quantity'],
+    //                 'price'       => $item['price'],
+    //                 'tax_rate'    => $item['tax_rate'],
+    //                 'tax_amount'  => $taxAmount,
+    //                 'sub_total'   => $subTotal,
+    //             ]);
+
+    //             Product::where('sku', $item['product_sku'])->update([
+    //                 'sell_price' => $item['price']
+    //             ]);
+    //         }
+
+    //         $sale->update(['total' => $grandTotal, 'total_tax' => $grandTax]);
+
+    //         DB::commit();
+    //         $msg = ($action === 'quotation') ? 'Draf Penawaran (Quotation)' : 'Pesanan Penjualan (SO)';
+    //         return redirect()->route('sales.index')->with('success', "Dokumen {$msg} berhasil dibuat dengan nomor: {$refNo}");
+    //     } catch (\Exception $e) {
+    //         DB::rollBack();
+    //         return redirect()->back()->withInput()->with('error', 'Gagal menyimpan dokumen.');
+    //     }
+    // }
+
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'date'         => 'required|date',
-            'due_date'     => 'nullable|date',
-            'contact_id'   => 'required|exists:contacts,id',
-            'notes'        => 'nullable|string',
-            'items'        => 'required|array|min:1',
+            'date'                => 'required|date',
+            'due_date'            => 'nullable|date',
+            'contact_id'          => 'required|exists:contacts,id',
+            'notes'               => 'nullable|string',
+            'items'               => 'required|array|min:1',
             'items.*.product_sku' => 'required|exists:products,sku',
             'items.*.quantity'    => 'required|integer|min:1',
             'items.*.price'       => 'required|numeric|min:0',
+            'items.*.discount'    => 'nullable|numeric|min:0',
             'items.*.tax_rate'    => 'required|integer|in:0,11,12',
         ]);
 
@@ -2519,24 +2591,30 @@ class SaleController extends Controller
             $refNo = $this->generateDocNumber($prefix, $validated['date']);
 
             $sale = Sale::create([
-                'date'         => $validated['date'],
-                'due_date'     => $validated['due_date'] ?? $validated['date'],
-                'reference_no' => $refNo,
-                'contact_id'   => $validated['contact_id'],
-                'status'       => $status,
-                'notes'        => $validated['notes'] ?? '',
-                'total'        => 0,
-                'total_tax'    => 0,
+                'date'           => $validated['date'],
+                'due_date'       => $validated['due_date'] ?? $validated['date'],
+                'reference_no'   => $refNo,
+                'contact_id'     => $validated['contact_id'],
+                'status'         => $status,
+                'notes'          => $validated['notes'] ?? '',
+                'total'          => 0,
+                'paid_amount'    => 0,
+                'total_tax'      => 0,
+                'total_discount' => 0,
             ]);
 
             $grandTotal = 0;
             $grandTax = 0;
+            $grandDiscount = 0;
 
             foreach ($validated['items'] as $item) {
-                $dpp = $item['quantity'] * $item['price'];
+                $bruto = $item['quantity'] * $item['price'];
+                $discount = min($bruto, (float) ($item['discount'] ?? 0)); // Diskon tidak boleh melebihi bruto
+                $dpp = $bruto - $discount;
                 $taxAmount = $dpp * ($item['tax_rate'] / 100);
                 $subTotal = $dpp + $taxAmount;
 
+                $grandDiscount += $discount;
                 $grandTax += $taxAmount;
                 $grandTotal += $subTotal;
 
@@ -2545,6 +2623,7 @@ class SaleController extends Controller
                     'product_sku' => $item['product_sku'],
                     'quantity'    => $item['quantity'],
                     'price'       => $item['price'],
+                    'discount'    => $discount,
                     'tax_rate'    => $item['tax_rate'],
                     'tax_amount'  => $taxAmount,
                     'sub_total'   => $subTotal,
@@ -2555,14 +2634,18 @@ class SaleController extends Controller
                 ]);
             }
 
-            $sale->update(['total' => $grandTotal, 'total_tax' => $grandTax]);
+            $sale->update([
+                'total'          => $grandTotal,
+                'total_tax'      => $grandTax,
+                'total_discount' => $grandDiscount,
+            ]);
 
             DB::commit();
             $msg = ($action === 'quotation') ? 'Draf Penawaran (Quotation)' : 'Pesanan Penjualan (SO)';
             return redirect()->route('sales.index')->with('success', "Dokumen {$msg} berhasil dibuat dengan nomor: {$refNo}");
         } catch (\Exception $e) {
             DB::rollBack();
-            return redirect()->back()->withInput()->with('error', 'Gagal menyimpan dokumen.');
+            return redirect()->back()->withInput()->with('error', 'Gagal menyimpan dokumen: ' . $e->getMessage());
         }
     }
 
@@ -2712,20 +2795,92 @@ class SaleController extends Controller
     //     }
     // }
 
+    // public function invoice(Request $request, $id)
+    // {
+    //     $validated = $request->validate([
+    //         'due_date'        => 'required|date',
+    //         'payment_account' => 'required|exists:accounts,code',
+    //     ]);
+
+    //     DB::beginTransaction();
+
+    //     try {
+    //         $sale = Sale::with('items')->findOrFail($id);
+
+    //         if ($sale->status != 'Pengiriman') {
+    //             return redirect()->back()->with('error', 'Hanya dokumen berstatus Pengiriman yang dapat dilunasi');
+    //         }
+
+    //         $bankAcc = Account::where('code', $validated['payment_account'])->where('is_header', false)->first();
+    //         $arAcc   = Account::where('code', 'LIKE', '12%')->where('is_header', false)->first();
+
+    //         if (!$bankAcc || !$arAcc) {
+    //             DB::rollBack();
+    //             return redirect()->back()->with('error', 'Akun Kas/Bank atau Akun Piutang Usaha (12%) tidak ditemukan di CoA');
+    //         }
+
+    //         $paymentDate = Carbon::parse($validated['due_date']);
+    //         $journalCode = $this->generateDocNumber('GKP', $validated['due_date']);
+
+    //         $sale->update([
+    //             'status'               => 'Tagihan',
+    //             'due_date'             => $validated['due_date'],
+    //             'payment_account_code' => $validated['payment_account'],
+    //             'notes'                => trim($sale->notes . "\n[Lunas tgl " . $paymentDate->format('d/m/Y') . "] Diterbitkan Invoice Nomor: " . $journalCode)
+    //         ]);
+
+    //         $j1 = Journal::create([
+    //             'date'         => $validated['due_date'],
+    //             'description'  => "Pelunasan Piutang SO #" . $sale->id . " - Invoice: " . $journalCode,
+    //             'reference_no' => $journalCode,
+    //         ]);
+
+    //         JournalEntry::create(['journal_id' => $j1->id, 'account_code' => $bankAcc->code, 'debit' => $sale->total, 'credit' => 0]);
+    //         JournalEntry::create(['journal_id' => $j1->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $sale->total]);
+
+    //         DB::commit();
+    //         return redirect()->back()->with('success', 'Pembayaran berhasil dicatat untuk tanggal ' . $paymentDate->format('d/m/Y') . '! Invoice bernomor ' . $journalCode . ' telah diterbitkan.');
+    //     } catch (\Exception $e) {
+    //         DB::rollBack();
+    //         return redirect()->back()->with('error', 'Gagal memproses Invoice');
+    //     }
+    // }
+
+    // MENERIMA PEMBAYARAN BERTAHAP (DP / CICILAN / PELUNASAN) KE MULTI-BANK
     public function invoice(Request $request, $id)
     {
         $validated = $request->validate([
             'due_date'        => 'required|date',
             'payment_account' => 'required|exists:accounts,code',
+            'amount'          => 'nullable|numeric|min:1',
+            'payment_type'    => 'nullable|in:DP,Cicilan,Pelunasan',
+            'payment_notes'   => 'nullable|string|max:255',
         ]);
 
         DB::beginTransaction();
 
         try {
-            $sale = Sale::with('items')->findOrFail($id);
+            $sale = Sale::with('items')->lockForUpdate()->findOrFail($id);
 
-            if ($sale->status != 'Pengiriman') {
-                return redirect()->back()->with('error', 'Hanya dokumen berstatus Pengiriman yang dapat dilunasi');
+            if (!in_array($sale->status, ['Pengiriman', 'Dibayar Sebagian'])) {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'Hanya dokumen berstatus Pengiriman atau Dibayar Sebagian yang dapat menerima pembayaran.');
+            }
+
+            $remaining = max(0, (float) $sale->total - (float) $sale->paid_amount);
+            if ($remaining <= 0) {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'Tagihan ini sudah lunas sepenuhnya.');
+            }
+
+            // Jika request datang dari Quick Pay (tidak mengirim 'amount'), otomatis lunasi sisa tagihan
+            $payAmount = isset($validated['amount']) && $validated['amount'] > 0
+                ? (float) $validated['amount']
+                : $remaining;
+
+            if ($payAmount > ($remaining + 1)) {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'Nominal pembayaran (Rp ' . number_format($payAmount, 0, ',', '.') . ') melebihi sisa tagihan (Rp ' . number_format($remaining, 0, ',', '.') . ').');
             }
 
             $bankAcc = Account::where('code', $validated['payment_account'])->where('is_header', false)->first();
@@ -2739,27 +2894,51 @@ class SaleController extends Controller
             $paymentDate = Carbon::parse($validated['due_date']);
             $journalCode = $this->generateDocNumber('GKP', $validated['due_date']);
 
-            $sale->update([
-                'status'               => 'Tagihan',
-                'due_date'             => $validated['due_date'],
+            $newPaidAmount = min((float) $sale->total, (float) $sale->paid_amount + $payAmount);
+            $isFullyPaid = ($sale->total - $newPaidAmount) <= 1; // toleransi pembulatan Rp 1
+
+            $paymentType = $validated['payment_type'] ?? ($isFullyPaid ? 'Pelunasan' : ($sale->paid_amount == 0 ? 'DP' : 'Cicilan'));
+
+            // 1. Catat ke tabel sale_payments (Mendukung Multi-Bank)
+            SalePayment::create([
+                'sale_id'              => $sale->id,
+                'date'                 => $validated['due_date'],
                 'payment_account_code' => $validated['payment_account'],
-                'notes'                => trim($sale->notes . "\n[Lunas tgl " . $paymentDate->format('d/m/Y') . "] Diterbitkan Invoice Nomor: " . $journalCode)
+                'amount'               => $payAmount,
+                'payment_type'         => $paymentType,
+                'reference_no'         => $journalCode,
+                'notes'                => $validated['payment_notes'] ?? null,
             ]);
 
+            // 2. Update akumulasi pembayaran & status di tabel sales
+            $noteTag = $isFullyPaid ? "Lunas tgl {$paymentDate->format('d/m/Y')}" : "{$paymentType} Rp " . number_format($payAmount, 0, ',', '.') . " tgl {$paymentDate->format('d/m/Y')}";
+            $sale->update([
+                'status'               => $isFullyPaid ? 'Tagihan' : 'Dibayar Sebagian',
+                'paid_amount'          => $newPaidAmount,
+                'due_date'             => $isFullyPaid ? $validated['due_date'] : $sale->due_date,
+                'payment_account_code' => $validated['payment_account'],
+                'notes'                => trim($sale->notes . "\n[{$noteTag} | {$bankAcc->name}] Ref: {$journalCode}")
+            ]);
+
+            // 3. Catat Jurnal Penerimaan Bank (Debit Bank, Kredit Piutang)
             $j1 = Journal::create([
                 'date'         => $validated['due_date'],
-                'description'  => "Pelunasan Piutang SO #" . $sale->id . " - Invoice: " . $journalCode,
+                'description'  => "{$paymentType} Piutang SO #" . $sale->id . " ({$bankAcc->name}) - Ref: " . $journalCode,
                 'reference_no' => $journalCode,
             ]);
 
-            JournalEntry::create(['journal_id' => $j1->id, 'account_code' => $bankAcc->code, 'debit' => $sale->total, 'credit' => 0]);
-            JournalEntry::create(['journal_id' => $j1->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $sale->total]);
+            JournalEntry::create(['journal_id' => $j1->id, 'account_code' => $bankAcc->code, 'debit' => $payAmount, 'credit' => 0]);
+            JournalEntry::create(['journal_id' => $j1->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $payAmount]);
 
             DB::commit();
-            return redirect()->back()->with('success', 'Pembayaran berhasil dicatat untuk tanggal ' . $paymentDate->format('d/m/Y') . '! Invoice bernomor ' . $journalCode . ' telah diterbitkan.');
+            $statusMsg = $isFullyPaid
+                ? "Tagihan LUNAS untuk tanggal {$paymentDate->format('d/m/Y')}! Ref: {$journalCode}"
+                : "{$paymentType} sebesar Rp " . number_format($payAmount, 0, ',', '.') . " ke {$bankAcc->name} berhasil dicatat! Sisa tagihan: Rp " . number_format($sale->total - $newPaidAmount, 0, ',', '.');
+
+            return redirect()->back()->with('success', $statusMsg);
         } catch (\Exception $e) {
             DB::rollBack();
-            return redirect()->back()->with('error', 'Gagal memproses Invoice');
+            return redirect()->back()->with('error', 'Gagal memproses pembayaran: ' . $e->getMessage());
         }
     }
 
@@ -2778,11 +2957,30 @@ class SaleController extends Controller
     //     return view('sales.invoice', compact('invoices', 'readyDeliveries', 'banks'));
     // }
 
+    // public function showInvoices()
+    // {
+    //     $invoices = Sale::with(['contact', 'paymentAccount', 'items.product'])->where('status', 'Tagihan')->orderBy('due_date', 'desc')->get();
+    //     $readyDeliveries = Sale::with(['contact', 'items.product'])->where('status', 'Pengiriman')->orderBy('due_date', 'asc')->get();
+    //     $banks = Account::where(function($query) { $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%'); })->where('is_header', false)->get();
+    //     return view('sales.invoice', compact('invoices', 'readyDeliveries', 'banks'));
+    // }
+
     public function showInvoices()
     {
-        $invoices = Sale::with(['contact', 'paymentAccount', 'items.product'])->where('status', 'Tagihan')->orderBy('due_date', 'desc')->get();
-        $readyDeliveries = Sale::with(['contact', 'items.product'])->where('status', 'Pengiriman')->orderBy('due_date', 'asc')->get();
-        $banks = Account::where(function($query) { $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%'); })->where('is_header', false)->get();
+        $invoices = Sale::with(['contact', 'paymentAccount', 'items.product', 'payments.paymentAccount'])
+            ->where('status', 'Tagihan')
+            ->orderBy('due_date', 'desc')
+            ->get();
+
+        $readyDeliveries = Sale::with(['contact', 'items.product', 'payments.paymentAccount'])
+            ->whereIn('status', ['Pengiriman', 'Dibayar Sebagian'])
+            ->orderBy('due_date', 'asc')
+            ->get();
+
+        $banks = Account::where(function ($query) {
+            $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
+        })->where('is_header', false)->get();
+
         return view('sales.invoice', compact('invoices', 'readyDeliveries', 'banks'));
     }
 
@@ -2837,6 +3035,52 @@ class SaleController extends Controller
         return view('sales.overview', compact('sales', 'topProducts', 'predictions'));
     }
 
+    // public function exportEfaktur(Request $request)
+    // {
+    //     $sales = Sale::with(['contact', 'items.product'])->where('status', '!=', 'Pesanan')->where('total_tax', '>', 0)->get();
+
+    //     $headers = [
+    //         "Content-type"        => "text/csv",
+    //         "Content-Disposition" => "attachment; filename=eFaktur_Keluaran_" . Carbon::now()->format('Ymd') . ".csv",
+    //         "Pragma"              => "no-cache",
+    //         "Cache-Control"       => "must-revalidate, post-check=0, pre-check=0",
+    //         "Expires"             => "0"
+    //     ];
+
+    //     $callback = function() use ($sales) {
+    //         $file = fopen('php://output', 'w');
+
+    //         fputcsv($file, ['FK', 'KD_JENIS_TRANSAKSI', 'FG_PENGGANTI', 'NOMOR_FAKTUR', 'MASA_PAJAK', 'TAHUN_PAJAK', 'TANGGAL_FAKTUR', 'NPWP', 'NAMA', 'ALAMAT_LENGKAP', 'JUMLAH_DPP', 'JUMLAH_PPN', 'JUMLAH_PPNBM', 'ID_KETERANGAN_TAMBAHAN', 'FG_UANG_MUKA', 'UANG_MUKA_DPP', 'UANG_MUKA_PPN', 'UANG_MUKA_PPNBM', 'REFERENSI']);
+    //         fputcsv($file, ['OF', 'KODE_OBJEK', 'NAMA', 'HARGA_SATUAN', 'JUMLAH_BARANG', 'TOTAL_HARGA', 'DISKON', 'DPP', 'PPN', 'TARIF_PPNBM', 'PPNBM']);
+
+    //         foreach ($sales as $sale) {
+    //             $date = Carbon::parse($sale->date);
+    //             $npwp = '00.000.000.0-000.000';
+    //             $dppTotal = $sale->total - $sale->total_tax;
+
+    //             fputcsv($file, [
+    //                 'FK', '01', '0', str_replace('/', '', $sale->reference_no), $date->month, $date->year, $date->format('d/m/Y'),
+    //                 $npwp, $sale->contact->name, $sale->contact->address ?? '-',
+    //                 $dppTotal, $sale->total_tax, 0, '', '0', 0, 0, 0, $sale->reference_no
+    //             ]);
+
+    //             foreach ($sale->items as $item) {
+    //                 if ($item->tax_rate > 0) {
+    //                     $dppItem = $item->quantity * $item->price;
+    //                     fputcsv($file, [
+    //                         'OF', $item->product_sku, $item->product->name ?? $item->product_sku,
+    //                         $item->price, $item->quantity, $dppItem, 0, $dppItem, $item->tax_amount, 0, 0
+    //                     ]);
+    //                 }
+    //             }
+    //         }
+    //         fclose($file);
+    //     };
+
+    //     return response()->stream($callback, 200, $headers);
+    // }
+
+    // Update e-Faktur agar kolom DISKON terisi otomatis dari diskon item
     public function exportEfaktur(Request $request)
     {
         $sales = Sale::with(['contact', 'items.product'])->where('status', '!=', 'Pesanan')->where('total_tax', '>', 0)->get();
@@ -2849,7 +3093,7 @@ class SaleController extends Controller
             "Expires"             => "0"
         ];
 
-        $callback = function() use ($sales) {
+        $callback = function () use ($sales) {
             $file = fopen('php://output', 'w');
 
             fputcsv($file, ['FK', 'KD_JENIS_TRANSAKSI', 'FG_PENGGANTI', 'NOMOR_FAKTUR', 'MASA_PAJAK', 'TAHUN_PAJAK', 'TANGGAL_FAKTUR', 'NPWP', 'NAMA', 'ALAMAT_LENGKAP', 'JUMLAH_DPP', 'JUMLAH_PPN', 'JUMLAH_PPNBM', 'ID_KETERANGAN_TAMBAHAN', 'FG_UANG_MUKA', 'UANG_MUKA_DPP', 'UANG_MUKA_PPN', 'UANG_MUKA_PPNBM', 'REFERENSI']);
@@ -2868,10 +3112,12 @@ class SaleController extends Controller
 
                 foreach ($sale->items as $item) {
                     if ($item->tax_rate > 0) {
-                        $dppItem = $item->quantity * $item->price;
+                        $bruto = $item->quantity * $item->price;
+                        $diskon = (float) ($item->discount ?? 0);
+                        $dppItem = $bruto - $diskon;
                         fputcsv($file, [
                             'OF', $item->product_sku, $item->product->name ?? $item->product_sku,
-                            $item->price, $item->quantity, $dppItem, 0, $dppItem, $item->tax_amount, 0, 0
+                            $item->price, $item->quantity, $bruto, $diskon, $dppItem, $item->tax_amount, 0, 0
                         ]);
                     }
                 }
@@ -3001,10 +3247,74 @@ class SaleController extends Controller
         }
     }
 
+    // public function receivableAging()
+    // {
+    //     $unpaidSales = Sale::with('contact')
+    //         ->where('status', 'Pengiriman')
+    //         ->orderBy('due_date', 'asc')
+    //         ->get();
+
+    //     $now = Carbon::now()->startOfDay();
+
+    //     $agingData = [
+    //         'belum_jatuh_tempo' => 0,
+    //         '1_30_hari' => 0,
+    //         '31_60_hari' => 0,
+    //         '61_90_hari' => 0,
+    //         'lebih_90_hari' => 0,
+    //     ];
+
+    //     $details = [];
+
+    //     foreach ($unpaidSales as $sale) {
+    //         $dueDate = Carbon::parse($sale->due_date)->startOfDay();
+    //         $diff = $dueDate->diffInDays($now, false);
+
+    //         $category = '';
+    //         $daysOverdue = 0;
+
+    //         if ($diff <= 0) {
+    //             $category = 'belum_jatuh_tempo';
+    //             $agingData['belum_jatuh_tempo'] += $sale->total;
+    //         } else {
+    //             $daysOverdue = intval($diff);
+    //             if ($daysOverdue <= 30) {
+    //                 $category = '1_30_hari';
+    //                 $agingData['1_30_hari'] += $sale->total;
+    //             } elseif ($daysOverdue <= 60) {
+    //                 $category = '31_60_hari';
+    //                 $agingData['31_60_hari'] += $sale->total;
+    //             } elseif ($daysOverdue <= 90) {
+    //                 $category = '61_90_hari';
+    //                 $agingData['61_90_hari'] += $sale->total;
+    //             } else {
+    //                 $category = 'lebih_90_hari';
+    //                 $agingData['lebih_90_hari'] += $sale->total;
+    //             }
+    //         }
+
+    //         $details[] = [
+    //             'id' => $sale->id,
+    //             'reference_no' => $sale->reference_no ?: 'SO #'.$sale->id,
+    //             'customer' => $sale->contact->name,
+    //             'phone' => $sale->contact->phone,
+    //             'due_date' => $sale->due_date,
+    //             'total' => $sale->total,
+    //             'category' => $category,
+    //             'days_overdue' => $daysOverdue
+    //         ];
+    //     }
+
+    //     $totalPiutang = array_sum($agingData);
+
+    //     return view('sales.receivable_aging', compact('agingData', 'details', 'totalPiutang'));
+    // }
+
+    // Update Umur Piutang agar menghitung SISA TAGIHAN (total - paid_amount)
     public function receivableAging()
     {
         $unpaidSales = Sale::with('contact')
-            ->where('status', 'Pengiriman')
+            ->whereIn('status', ['Pengiriman', 'Dibayar Sebagian'])
             ->orderBy('due_date', 'asc')
             ->get();
 
@@ -3012,15 +3322,18 @@ class SaleController extends Controller
 
         $agingData = [
             'belum_jatuh_tempo' => 0,
-            '1_30_hari' => 0,
-            '31_60_hari' => 0,
-            '61_90_hari' => 0,
-            'lebih_90_hari' => 0,
+            '1_30_hari'         => 0,
+            '31_60_hari'        => 0,
+            '61_90_hari'        => 0,
+            'lebih_90_hari'     => 0,
         ];
 
         $details = [];
 
         foreach ($unpaidSales as $sale) {
+            $remaining = max(0, (float) $sale->total - (float) $sale->paid_amount);
+            if ($remaining <= 0) continue;
+
             $dueDate = Carbon::parse($sale->due_date)->startOfDay();
             $diff = $dueDate->diffInDays($now, false);
 
@@ -3029,32 +3342,32 @@ class SaleController extends Controller
 
             if ($diff <= 0) {
                 $category = 'belum_jatuh_tempo';
-                $agingData['belum_jatuh_tempo'] += $sale->total;
+                $agingData['belum_jatuh_tempo'] += $remaining;
             } else {
                 $daysOverdue = intval($diff);
                 if ($daysOverdue <= 30) {
                     $category = '1_30_hari';
-                    $agingData['1_30_hari'] += $sale->total;
+                    $agingData['1_30_hari'] += $remaining;
                 } elseif ($daysOverdue <= 60) {
                     $category = '31_60_hari';
-                    $agingData['31_60_hari'] += $sale->total;
+                    $agingData['31_60_hari'] += $remaining;
                 } elseif ($daysOverdue <= 90) {
                     $category = '61_90_hari';
-                    $agingData['61_90_hari'] += $sale->total;
+                    $agingData['61_90_hari'] += $remaining;
                 } else {
                     $category = 'lebih_90_hari';
-                    $agingData['lebih_90_hari'] += $sale->total;
+                    $agingData['lebih_90_hari'] += $remaining;
                 }
             }
 
             $details[] = [
-                'id' => $sale->id,
-                'reference_no' => $sale->reference_no ?: 'SO #'.$sale->id,
-                'customer' => $sale->contact->name,
-                'phone' => $sale->contact->phone,
-                'due_date' => $sale->due_date,
-                'total' => $sale->total,
-                'category' => $category,
+                'id'           => $sale->id,
+                'reference_no' => $sale->reference_no ?: 'SO #' . $sale->id,
+                'customer'     => $sale->contact->name,
+                'phone'        => $sale->contact->phone,
+                'due_date'     => $sale->due_date,
+                'total'        => $remaining,
+                'category'     => $category,
                 'days_overdue' => $daysOverdue
             ];
         }
