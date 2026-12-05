@@ -2071,17 +2071,88 @@ class PurchaseController extends Controller
         return view('purchases.index', compact('purchases', 'nextDocNumber'));
     }
 
+    // public function store(Request $request)
+    // {
+    //     $validated = $request->validate([
+    //         'date'         => 'required|date',
+    //         'due_date'     => 'nullable|date',
+    //         'contact_id'   => 'required|exists:contacts,id',
+    //         'notes'        => 'nullable|string',
+    //         'items'        => 'required|array|min:1',
+    //         'items.*.product_sku' => 'required|exists:products,sku',
+    //         'items.*.quantity'    => 'required|integer|min:1',
+    //         'items.*.price'       => 'required|numeric|min:0',
+    //         'items.*.tax_rate'    => 'required|integer|in:0,11,12',
+    //     ]);
+
+    //     DB::beginTransaction();
+
+    //     try {
+    //         $action = $request->input('action', 'po');
+    //         $prefix = ($action === 'quotation') ? 'RFQ' : 'PO';
+    //         $status = ($action === 'quotation') ? 'Penawaran' : 'Menunggu Persetujuan';
+
+    //         $refNo = $this->generateDocNumber($prefix, $validated['date']);
+
+    //         $purchase = Purchase::create([
+    //             'date'         => $validated['date'],
+    //             'due_date'     => $validated['due_date'] ?? $validated['date'],
+    //             'reference_no' => $refNo,
+    //             'contact_id'   => $validated['contact_id'],
+    //             'status'       => $status,
+    //             'notes'        => $validated['notes'] ?? '',
+    //             'total'        => 0,
+    //             'total_tax'    => 0,
+    //         ]);
+
+    //         $grandTotal = 0;
+    //         $grandTax = 0;
+
+    //         foreach ($validated['items'] as $item) {
+    //             $dpp = $item['quantity'] * $item['price'];
+    //             $taxAmount = $dpp * ($item['tax_rate'] / 100);
+    //             $subTotal = $dpp + $taxAmount;
+
+    //             $grandTax += $taxAmount;
+    //             $grandTotal += $subTotal;
+
+    //             PurchaseItem::create([
+    //                 'purchase_id' => $purchase->id,
+    //                 'product_sku' => $item['product_sku'],
+    //                 'quantity'    => $item['quantity'],
+    //                 'price'       => $item['price'],
+    //                 'tax_rate'    => $item['tax_rate'],
+    //                 'tax_amount'  => $taxAmount,
+    //                 'sub_total'   => $subTotal,
+    //             ]);
+    //         }
+
+    //         $purchase->update([
+    //             'total' => $grandTotal,
+    //             'total_tax' => $grandTax
+    //         ]);
+
+    //         DB::commit();
+    //         $msg = ($action === 'quotation') ? 'Draf Permintaan (RFQ)' : 'Pesanan Pembelian (PO)';
+    //         return redirect()->route('purchases.index')->with('success', "Dokumen {$msg} berhasil dibuat dengan nomor: {$refNo}");
+    //     } catch (\Exception $e) {
+    //         DB::rollBack();
+    //         return redirect()->back()->withInput()->with('error', 'Gagal menyimpan dokumen pembelian.');
+    //     }
+    // }
+
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'date'         => 'required|date',
-            'due_date'     => 'nullable|date',
-            'contact_id'   => 'required|exists:contacts,id',
-            'notes'        => 'nullable|string',
-            'items'        => 'required|array|min:1',
+            'date'                => 'required|date',
+            'due_date'            => 'nullable|date',
+            'contact_id'          => 'required|exists:contacts,id',
+            'notes'               => 'nullable|string',
+            'items'               => 'required|array|min:1',
             'items.*.product_sku' => 'required|exists:products,sku',
             'items.*.quantity'    => 'required|integer|min:1',
             'items.*.price'       => 'required|numeric|min:0',
+            'items.*.discount'    => 'nullable|numeric|min:0',
             'items.*.tax_rate'    => 'required|integer|in:0,11,12',
         ]);
 
@@ -2095,24 +2166,30 @@ class PurchaseController extends Controller
             $refNo = $this->generateDocNumber($prefix, $validated['date']);
 
             $purchase = Purchase::create([
-                'date'         => $validated['date'],
-                'due_date'     => $validated['due_date'] ?? $validated['date'],
-                'reference_no' => $refNo,
-                'contact_id'   => $validated['contact_id'],
-                'status'       => $status,
-                'notes'        => $validated['notes'] ?? '',
-                'total'        => 0,
-                'total_tax'    => 0,
+                'date'           => $validated['date'],
+                'due_date'       => $validated['due_date'] ?? $validated['date'],
+                'reference_no'   => $refNo,
+                'contact_id'     => $validated['contact_id'],
+                'status'         => $status,
+                'notes'          => $validated['notes'] ?? '',
+                'total'          => 0,
+                'paid_amount'    => 0,
+                'total_tax'      => 0,
+                'total_discount' => 0,
             ]);
 
             $grandTotal = 0;
             $grandTax = 0;
+            $grandDiscount = 0;
 
             foreach ($validated['items'] as $item) {
-                $dpp = $item['quantity'] * $item['price'];
+                $bruto = $item['quantity'] * $item['price'];
+                $discount = min($bruto, (float) ($item['discount'] ?? 0));
+                $dpp = $bruto - $discount;
                 $taxAmount = $dpp * ($item['tax_rate'] / 100);
                 $subTotal = $dpp + $taxAmount;
 
+                $grandDiscount += $discount;
                 $grandTax += $taxAmount;
                 $grandTotal += $subTotal;
 
@@ -2121,6 +2198,7 @@ class PurchaseController extends Controller
                     'product_sku' => $item['product_sku'],
                     'quantity'    => $item['quantity'],
                     'price'       => $item['price'],
+                    'discount'    => $discount,
                     'tax_rate'    => $item['tax_rate'],
                     'tax_amount'  => $taxAmount,
                     'sub_total'   => $subTotal,
@@ -2128,8 +2206,9 @@ class PurchaseController extends Controller
             }
 
             $purchase->update([
-                'total' => $grandTotal,
-                'total_tax' => $grandTax
+                'total'          => $grandTotal,
+                'total_tax'      => $grandTax,
+                'total_discount' => $grandDiscount,
             ]);
 
             DB::commit();
@@ -2137,9 +2216,90 @@ class PurchaseController extends Controller
             return redirect()->route('purchases.index')->with('success', "Dokumen {$msg} berhasil dibuat dengan nomor: {$refNo}");
         } catch (\Exception $e) {
             DB::rollBack();
-            return redirect()->back()->withInput()->with('error', 'Gagal menyimpan dokumen pembelian.');
+            return redirect()->back()->withInput()->with('error', 'Gagal menyimpan dokumen pembelian: ' . $e->getMessage());
         }
     }
+
+    // public function receive(Request $request, $id)
+    // {
+    //     $validated = $request->validate([
+    //         'warehouse_id' => 'required|exists:warehouses,id',
+    //     ]);
+
+    //     DB::beginTransaction();
+
+    //     try {
+    //         $purchase = Purchase::with('items')->findOrFail($id);
+    //         $warehouse = Warehouse::findOrFail($validated['warehouse_id']);
+
+    //         if ($purchase->status != 'Pesanan') {
+    //             return redirect()->back()->with('error', 'Pesanan ini sudah diproses atau dibatalkan');
+    //         }
+
+    //         foreach ($purchase->items as $item) {
+    //             $product = Product::where('sku', $item->product_sku)->lockForUpdate()->first();
+
+    //             $globalStock = ProductStock::where('product_sku', $item->product_sku)->sum('quantity');
+
+    //             $oldTotalValue = $globalStock * $product->hpp;
+    //             $newIncomingValue = $item->quantity * $item->price;
+    //             $newTotalStock = $globalStock + $item->quantity;
+    //             $newHPP = $newTotalStock > 0 ? ($oldTotalValue + $newIncomingValue) / $newTotalStock : 0;
+
+    //             $product->update([
+    //                 'hpp'       => $newHPP,
+    //                 'buy_price' => $item->price,
+    //             ]);
+
+    //             $stockRecord = ProductStock::firstOrCreate(
+    //                 ['warehouse_id' => $warehouse->id, 'product_sku' => $item->product_sku],
+    //                 ['quantity' => 0]
+    //             );
+    //             $stockRecord->quantity += $item->quantity;
+    //             $stockRecord->save();
+    //         }
+
+    //         $inventoryAccount = Account::where('code', 'LIKE', '13%')->where('is_header', false)->first() ?? Account::where('code', 'LIKE', '16%')->where('is_header', false)->first();
+    //         $payableAccount = Account::where('code', 'LIKE', '31%')->where('is_header', false)->first() ?? Account::where('code', 'LIKE', '3%')->where('is_header', false)->first();
+
+    //         if (!$inventoryAccount || !$payableAccount) {
+    //             DB::rollBack();
+    //             return redirect()->back()->with('error', 'Akun Persediaan (13) atau Akun Hutang Usaha (awalan 3) belum ditemukan di CoA!');
+    //         }
+
+    //         $newNotes = trim($purchase->notes . "\n[Masuk Gudang] Diterima dan disimpan di: " . $warehouse->name);
+    //         $purchase->update([
+    //             'status' => 'Pengiriman',
+    //             'notes'  => $newNotes
+    //         ]);
+
+    //         $journalCode = "RCV-P-" . Carbon::now()->format('Ymd') . "-" . $purchase->id;
+    //         $journal = Journal::create([
+    //             'date'         => Carbon::now(),
+    //             'description'  => "Penerimaan Barang PO #" . $purchase->id . " (Gudang: ".$warehouse->name.")",
+    //             'reference_no' => $journalCode,
+    //         ]);
+
+    //         JournalEntry::create([
+    //             'journal_id'   => $journal->id,
+    //             'account_code' => $inventoryAccount->code,
+    //             'debit'        => $purchase->total,
+    //             'credit'       => 0
+    //         ]);
+    //         JournalEntry::create([
+    //             'journal_id'   => $journal->id,
+    //             'account_code' => $payableAccount->code,
+    //             'debit'        => 0,
+    //             'credit'       => $purchase->total
+    //         ]);
+
+    //         DB::commit();
+    //         return redirect()->back()->with('success', 'Barang diterima di ' . $warehouse->name . '! Stok, HPP, dan Jurnal Hutang Usaha berhasil dicatat.');
+    //     } catch (\Exception $e) {
+    //         DB::rollBack();
+    //         return redirect()->back()->with('error', 'Gagal memproses penerimaan barang');
+    //     }
+    // }
 
     public function receive(Request $request, $id)
     {
@@ -2162,14 +2322,18 @@ class PurchaseController extends Controller
 
                 $globalStock = ProductStock::where('product_sku', $item->product_sku)->sum('quantity');
 
+                // Hitung HPP berbasis nilai bersih (DPP setelah diskon)
+                $bruto = $item->quantity * $item->price;
+                $netIncomingValue = max(0, $bruto - (float) ($item->discount ?? 0));
+                $netUnitPrice = $item->quantity > 0 ? ($netIncomingValue / $item->quantity) : $item->price;
+
                 $oldTotalValue = $globalStock * $product->hpp;
-                $newIncomingValue = $item->quantity * $item->price;
                 $newTotalStock = $globalStock + $item->quantity;
-                $newHPP = $newTotalStock > 0 ? ($oldTotalValue + $newIncomingValue) / $newTotalStock : 0;
+                $newHPP = $newTotalStock > 0 ? ($oldTotalValue + $netIncomingValue) / $newTotalStock : 0;
 
                 $product->update([
                     'hpp'       => $newHPP,
-                    'buy_price' => $item->price,
+                    'buy_price' => $netUnitPrice,
                 ]);
 
                 $stockRecord = ProductStock::firstOrCreate(
@@ -2197,7 +2361,7 @@ class PurchaseController extends Controller
             $journalCode = "RCV-P-" . Carbon::now()->format('Ymd') . "-" . $purchase->id;
             $journal = Journal::create([
                 'date'         => Carbon::now(),
-                'description'  => "Penerimaan Barang PO #" . $purchase->id . " (Gudang: ".$warehouse->name.")",
+                'description'  => "Penerimaan Barang PO #" . $purchase->id . " (Gudang: " . $warehouse->name . ")",
                 'reference_no' => $journalCode,
             ]);
 
@@ -2222,20 +2386,112 @@ class PurchaseController extends Controller
         }
     }
 
+    // public function bill(Request $request, $id)
+    // {
+    //     $validated = $request->validate([
+    //         'due_date'        => 'required|date',
+    //         'payment_account' => 'required|exists:accounts,code',
+    //     ]);
+
+    //     DB::beginTransaction();
+
+    //     try {
+    //         $purchase = Purchase::findOrFail($id);
+
+    //         if ($purchase->status != 'Pengiriman') {
+    //             return redirect()->back()->with('error', 'Hanya dokumen berstatus Pengiriman yang dapat dilunasi');
+    //         }
+
+    //         $payableAccount = Account::where('code', 'LIKE', '31%')->where('is_header', false)->first() ?? Account::where('code', 'LIKE', '3%')->where('is_header', false)->first();
+    //         $bankAccount = Account::where('code', $validated['payment_account'])->where('is_header', false)->first();
+
+    //         if (!$payableAccount || !$bankAccount) {
+    //             DB::rollBack();
+    //             return redirect()->back()->with('error', 'Akun Hutang Usaha (awalan 3) atau Akun Bank tidak valid di sistem');
+    //         }
+
+    //         // $journalCode = $this->generateDocNumber('PI', $validated['due_date']);
+
+    //         // $purchase->update([
+    //         //     'status'               => 'Tagihan',
+    //         //     'due_date'             => $validated['due_date'],
+    //         //     'payment_account_code' => $validated['payment_account'],
+    //         //     'notes'                => trim($purchase->notes . "\n[Lunas] Tagihan dibayar dengan nomor: " . $journalCode)
+    //         // ]);
+
+    //         $paymentDate = Carbon::parse($validated['due_date']);
+    //         $journalCode = $this->generateDocNumber('PI', $validated['due_date']);
+
+    //         $purchase->update([
+    //             'status'               => 'Tagihan',
+    //             'due_date'             => $validated['due_date'],
+    //             'payment_account_code' => $validated['payment_account'],
+    //             'notes'                => trim($purchase->notes . "\n[Lunas tgl " . $paymentDate->format('d/m/Y') . "] Tagihan dibayar dengan nomor: " . $journalCode)
+    //         ]);
+
+    //         $journal = Journal::create([
+    //             'date'         => $validated['due_date'],
+    //             'description'  => "Pelunasan Hutang PO #" . $purchase->id . " (Ref: " . $purchase->reference_no . ")",
+    //             'reference_no' => $journalCode,
+    //         ]);
+
+    //         JournalEntry::create([
+    //             'journal_id'   => $journal->id,
+    //             'account_code' => $payableAccount->code,
+    //             'debit'        => $purchase->total,
+    //             'credit'       => 0
+    //         ]);
+    //         JournalEntry::create([
+    //             'journal_id'   => $journal->id,
+    //             'account_code' => $bankAccount->code,
+    //             'debit'        => 0,
+    //             'credit'       => $purchase->total
+    //         ]);
+
+    //         DB::commit();
+    //         // return redirect()->back()->with('success', 'Tagihan Pembelian lunas dengan nomor ' . $journalCode . '. Saldo Hutang telah ditutup dari Bank.');
+    //         return redirect()->back()->with('success', 'Tagihan Pembelian lunas untuk tanggal ' . $paymentDate->format('d/m/Y') . ' dengan nomor ' . $journalCode . '.');
+    //     } catch (\Exception $e) {
+    //         DB::rollBack();
+    //         return redirect()->back()->with('error', 'Gagal membuat tagihan & jurnal');
+    //     }
+    // }
+
+    // PEMBAYARAN HUTANG BERTAHAP (DP / CICILAN / PELUNASAN) DARI MULTI-BANK
     public function bill(Request $request, $id)
     {
         $validated = $request->validate([
             'due_date'        => 'required|date',
             'payment_account' => 'required|exists:accounts,code',
+            'amount'          => 'nullable|numeric|min:1',
+            'payment_type'    => 'nullable|in:DP,Cicilan,Pelunasan',
+            'payment_notes'   => 'nullable|string|max:255',
         ]);
 
         DB::beginTransaction();
 
         try {
-            $purchase = Purchase::findOrFail($id);
+            $purchase = Purchase::lockForUpdate()->findOrFail($id);
 
-            if ($purchase->status != 'Pengiriman') {
-                return redirect()->back()->with('error', 'Hanya dokumen berstatus Pengiriman yang dapat dilunasi');
+            if (!in_array($purchase->status, ['Pengiriman', 'Dibayar Sebagian'])) {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'Hanya dokumen berstatus Pengiriman atau Dibayar Sebagian yang dapat dibayar.');
+            }
+
+            $remaining = max(0, (float) $purchase->total - (float) $purchase->paid_amount);
+            if ($remaining <= 0) {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'Tagihan pembelian ini sudah lunas sepenuhnya.');
+            }
+
+            // Jika dari Quick Pay (tanpa input amount), otomatis lunasi sisa hutang
+            $payAmount = isset($validated['amount']) && $validated['amount'] > 0
+                ? (float) $validated['amount']
+                : $remaining;
+
+            if ($payAmount > ($remaining + 1)) {
+                DB::rollBack();
+                return redirect()->back()->with('error', 'Nominal pembayaran (Rp ' . number_format($payAmount, 0, ',', '.') . ') melebihi sisa hutang (Rp ' . number_format($remaining, 0, ',', '.') . ').');
             }
 
             $payableAccount = Account::where('code', 'LIKE', '31%')->where('is_header', false)->first() ?? Account::where('code', 'LIKE', '3%')->where('is_header', false)->first();
@@ -2246,50 +2502,64 @@ class PurchaseController extends Controller
                 return redirect()->back()->with('error', 'Akun Hutang Usaha (awalan 3) atau Akun Bank tidak valid di sistem');
             }
 
-            // $journalCode = $this->generateDocNumber('PI', $validated['due_date']);
-
-            // $purchase->update([
-            //     'status'               => 'Tagihan',
-            //     'due_date'             => $validated['due_date'],
-            //     'payment_account_code' => $validated['payment_account'],
-            //     'notes'                => trim($purchase->notes . "\n[Lunas] Tagihan dibayar dengan nomor: " . $journalCode)
-            // ]);
-
             $paymentDate = Carbon::parse($validated['due_date']);
             $journalCode = $this->generateDocNumber('PI', $validated['due_date']);
 
-            $purchase->update([
-                'status'               => 'Tagihan',
-                'due_date'             => $validated['due_date'],
+            $newPaidAmount = min((float) $purchase->total, (float) $purchase->paid_amount + $payAmount);
+            $isFullyPaid = ($purchase->total - $newPaidAmount) <= 1;
+
+            $paymentType = $validated['payment_type'] ?? ($isFullyPaid ? 'Pelunasan' : ($purchase->paid_amount == 0 ? 'DP' : 'Cicilan'));
+
+            // 1. Catat ke tabel purchase_payments (Mendukung Multi-Bank)
+            PurchasePayment::create([
+                'purchase_id'          => $purchase->id,
+                'date'                 => $validated['due_date'],
                 'payment_account_code' => $validated['payment_account'],
-                'notes'                => trim($purchase->notes . "\n[Lunas tgl " . $paymentDate->format('d/m/Y') . "] Tagihan dibayar dengan nomor: " . $journalCode)
+                'amount'               => $payAmount,
+                'payment_type'         => $paymentType,
+                'reference_no'         => $journalCode,
+                'notes'                => $validated['payment_notes'] ?? null,
             ]);
 
+            // 2. Update akumulasi pembayaran & status di tabel purchases
+            $noteTag = $isFullyPaid ? "Lunas tgl {$paymentDate->format('d/m/Y')}" : "{$paymentType} Rp " . number_format($payAmount, 0, ',', '.') . " tgl {$paymentDate->format('d/m/Y')}";
+            $purchase->update([
+                'status'               => $isFullyPaid ? 'Tagihan' : 'Dibayar Sebagian',
+                'paid_amount'          => $newPaidAmount,
+                'due_date'             => $isFullyPaid ? $validated['due_date'] : $purchase->due_date,
+                'payment_account_code' => $validated['payment_account'],
+                'notes'                => trim($purchase->notes . "\n[{$noteTag} | {$bankAccount->name}] Ref: {$journalCode}")
+            ]);
+
+            // 3. Catat Jurnal Pembayaran Hutang (Debit Hutang Usaha, Kredit Bank)
             $journal = Journal::create([
                 'date'         => $validated['due_date'],
-                'description'  => "Pelunasan Hutang PO #" . $purchase->id . " (Ref: " . $purchase->reference_no . ")",
+                'description'  => "{$paymentType} Hutang PO #" . $purchase->id . " ({$bankAccount->name}) - Ref: " . $journalCode,
                 'reference_no' => $journalCode,
             ]);
 
             JournalEntry::create([
                 'journal_id'   => $journal->id,
                 'account_code' => $payableAccount->code,
-                'debit'        => $purchase->total,
+                'debit'        => $payAmount,
                 'credit'       => 0
             ]);
             JournalEntry::create([
                 'journal_id'   => $journal->id,
                 'account_code' => $bankAccount->code,
                 'debit'        => 0,
-                'credit'       => $purchase->total
+                'credit'       => $payAmount
             ]);
 
             DB::commit();
-            // return redirect()->back()->with('success', 'Tagihan Pembelian lunas dengan nomor ' . $journalCode . '. Saldo Hutang telah ditutup dari Bank.');
-            return redirect()->back()->with('success', 'Tagihan Pembelian lunas untuk tanggal ' . $paymentDate->format('d/m/Y') . ' dengan nomor ' . $journalCode . '.');
+            $statusMsg = $isFullyPaid
+                ? "Tagihan Pembelian LUNAS untuk tanggal {$paymentDate->format('d/m/Y')}! Ref: {$journalCode}"
+                : "{$paymentType} sebesar Rp " . number_format($payAmount, 0, ',', '.') . " dari {$bankAccount->name} berhasil dicatat! Sisa hutang: Rp " . number_format($purchase->total - $newPaidAmount, 0, ',', '.');
+
+            return redirect()->back()->with('success', $statusMsg);
         } catch (\Exception $e) {
             DB::rollBack();
-            return redirect()->back()->with('error', 'Gagal membuat tagihan & jurnal');
+            return redirect()->back()->with('error', 'Gagal memproses pembayaran hutang: ' . $e->getMessage());
         }
     }
 
@@ -2310,11 +2580,30 @@ class PurchaseController extends Controller
     //     return view('purchases.bill', compact('bills', 'readyDeliveries', 'banks'));
     // }
 
+    // public function showBills()
+    // {
+    //     $bills = Purchase::with(['contact', 'paymentAccount', 'items.product'])->where('status', 'Tagihan')->orderBy('due_date', 'desc')->get();
+    //     $readyDeliveries = Purchase::with(['contact', 'items.product'])->where('status', 'Pengiriman')->orderBy('due_date', 'asc')->get();
+    //     $banks = Account::where(function($query) { $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%'); })->where('is_header', false)->get();
+    //     return view('purchases.bill', compact('bills', 'readyDeliveries', 'banks'));
+    // }
+
     public function showBills()
     {
-        $bills = Purchase::with(['contact', 'paymentAccount', 'items.product'])->where('status', 'Tagihan')->orderBy('due_date', 'desc')->get();
-        $readyDeliveries = Purchase::with(['contact', 'items.product'])->where('status', 'Pengiriman')->orderBy('due_date', 'asc')->get();
-        $banks = Account::where(function($query) { $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%'); })->where('is_header', false)->get();
+        $bills = Purchase::with(['contact', 'paymentAccount', 'items.product', 'payments.paymentAccount'])
+            ->where('status', 'Tagihan')
+            ->orderBy('due_date', 'desc')
+            ->get();
+
+        $readyDeliveries = Purchase::with(['contact', 'items.product', 'payments.paymentAccount'])
+            ->whereIn('status', ['Pengiriman', 'Dibayar Sebagian'])
+            ->orderBy('due_date', 'asc')
+            ->get();
+
+        $banks = Account::where(function ($query) {
+            $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
+        })->where('is_header', false)->get();
+
         return view('purchases.bill', compact('bills', 'readyDeliveries', 'banks'));
     }
 
@@ -2464,10 +2753,66 @@ class PurchaseController extends Controller
         }
     }
 
+    // public function payableAging()
+    // {
+    //     $unpaidPurchases = Purchase::with('contact')
+    //         ->where('status', 'Pengiriman')
+    //         ->orderBy('due_date', 'asc')
+    //         ->get();
+
+    //     $now = Carbon::now()->startOfDay();
+
+    //     $agingData = [
+    //         'belum_jatuh_tempo' => 0,
+    //         '1_30_hari' => 0,
+    //         '31_60_hari' => 0,
+    //         '61_90_hari' => 0,
+    //         'lebih_90_hari' => 0,
+    //     ];
+
+    //     $details = [];
+
+    //     foreach ($unpaidPurchases as $purchase) {$dueDate = Carbon::parse($purchase->due_date)->startOfDay();$diff = $dueDate->diffInDays($now, false);
+
+    //         $category = '';$daysOverdue = 0;
+
+    //         if ($diff <= 0) {$category = 'belum_jatuh_tempo';
+    //             $agingData['belum_jatuh_tempo'] +=$purchase->total;
+    //         } else {
+    //             $daysOverdue = intval($diff);
+    //             if ($daysOverdue <= 30) {$category = '1_30_hari';
+    //                 $agingData['1_30_hari'] +=$purchase->total;
+    //             } elseif ($daysOverdue <= 60) {$category = '31_60_hari';
+    //                 $agingData['31_60_hari'] +=$purchase->total;
+    //             } elseif ($daysOverdue <= 90) {$category = '61_90_hari';
+    //                 $agingData['61_90_hari'] +=$purchase->total;
+    //             } else {
+    //                 $category = 'lebih_90_hari';
+    //                 $agingData['lebih_90_hari'] +=$purchase->total;
+    //             }
+    //         }
+
+    //         $details[] = [
+    //             'id' => $purchase->id,
+    //             'reference_no' => $purchase->reference_no ?: 'PO #'.$purchase->id,
+    //             'supplier' => $purchase->contact->name,
+    //             'phone' => $purchase->contact->phone,
+    //             'due_date' => $purchase->due_date,
+    //             'total' => $purchase->total,
+    //             'category' => $category,
+    //             'days_overdue' => $daysOverdue
+    //         ];
+    //     }
+
+    //     $totalHutang = array_sum($agingData);
+
+    //     return view('purchases.payable_aging', compact('agingData', 'details', 'totalHutang'));
+    // }
+
     public function payableAging()
     {
         $unpaidPurchases = Purchase::with('contact')
-            ->where('status', 'Pengiriman')
+            ->whereIn('status', ['Pengiriman', 'Dibayar Sebagian'])
             ->orderBy('due_date', 'asc')
             ->get();
 
@@ -2475,42 +2820,52 @@ class PurchaseController extends Controller
 
         $agingData = [
             'belum_jatuh_tempo' => 0,
-            '1_30_hari' => 0,
-            '31_60_hari' => 0,
-            '61_90_hari' => 0,
-            'lebih_90_hari' => 0,
+            '1_30_hari'         => 0,
+            '31_60_hari'        => 0,
+            '61_90_hari'        => 0,
+            'lebih_90_hari'     => 0,
         ];
 
         $details = [];
 
-        foreach ($unpaidPurchases as $purchase) {$dueDate = Carbon::parse($purchase->due_date)->startOfDay();$diff = $dueDate->diffInDays($now, false);
+        foreach ($unpaidPurchases as $purchase) {
+            $remaining = max(0, (float) $purchase->total - (float) $purchase->paid_amount);
+            if ($remaining <= 0) continue;
 
-            $category = '';$daysOverdue = 0;
+            $dueDate = Carbon::parse($purchase->due_date)->startOfDay();
+            $diff = $dueDate->diffInDays($now, false);
 
-            if ($diff <= 0) {$category = 'belum_jatuh_tempo';
-                $agingData['belum_jatuh_tempo'] +=$purchase->total;
+            $category = '';
+            $daysOverdue = 0;
+
+            if ($diff <= 0) {
+                $category = 'belum_jatuh_tempo';
+                $agingData['belum_jatuh_tempo'] += $remaining;
             } else {
                 $daysOverdue = intval($diff);
-                if ($daysOverdue <= 30) {$category = '1_30_hari';
-                    $agingData['1_30_hari'] +=$purchase->total;
-                } elseif ($daysOverdue <= 60) {$category = '31_60_hari';
-                    $agingData['31_60_hari'] +=$purchase->total;
-                } elseif ($daysOverdue <= 90) {$category = '61_90_hari';
-                    $agingData['61_90_hari'] +=$purchase->total;
+                if ($daysOverdue <= 30) {
+                    $category = '1_30_hari';
+                    $agingData['1_30_hari'] += $remaining;
+                } elseif ($daysOverdue <= 60) {
+                    $category = '31_60_hari';
+                    $agingData['31_60_hari'] += $remaining;
+                } elseif ($daysOverdue <= 90) {
+                    $category = '61_90_hari';
+                    $agingData['61_90_hari'] += $remaining;
                 } else {
                     $category = 'lebih_90_hari';
-                    $agingData['lebih_90_hari'] +=$purchase->total;
+                    $agingData['lebih_90_hari'] += $remaining;
                 }
             }
 
             $details[] = [
-                'id' => $purchase->id,
-                'reference_no' => $purchase->reference_no ?: 'PO #'.$purchase->id,
-                'supplier' => $purchase->contact->name,
-                'phone' => $purchase->contact->phone,
-                'due_date' => $purchase->due_date,
-                'total' => $purchase->total,
-                'category' => $category,
+                'id'           => $purchase->id,
+                'reference_no' => $purchase->reference_no ?: 'PO #' . $purchase->id,
+                'supplier'     => $purchase->contact->name,
+                'phone'        => $purchase->contact->phone,
+                'due_date'     => $purchase->due_date,
+                'total'        => $remaining,
+                'category'     => $category,
                 'days_overdue' => $daysOverdue
             ];
         }

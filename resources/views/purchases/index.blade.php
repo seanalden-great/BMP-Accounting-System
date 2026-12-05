@@ -82,7 +82,7 @@ $products = \App\Models\Product::all();
                             <select name="contact_id" id="contactDropdown" required
                                 class="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
                                 <option value="" disabled selected>-- Pilih Pemasok --</option>
-                                @foreach($suppliers as $s)
+                                @foreach ($suppliers as $s)
                                 <option value="{{ $s->id }}">{{ $s->name }}</option> @endforeach
                             </select>
                         </div>
@@ -354,7 +354,7 @@ $products = \App\Models\Product::all();
 
                             <!-- Menampilkan Tanggal Jatuh Tempo di Tabel -->
                             <td class="p-4 text-sm">
-                                @if($po->due_date)
+                                @if ($po->due_date)
                                     <span class="px-2 py-1 rounded bg-slate-100 text-slate-700 font-medium border border-slate-200">
                                         {{ \Carbon\Carbon::parse($po->due_date)->format('d/m/Y') }}
                                     </span>
@@ -406,7 +406,7 @@ $products = \App\Models\Product::all();
                                 <select name="contact_id" id="contactDropdown" required
                                     class="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
                                     <option value="" disabled selected>-- Pilih Pemasok --</option>
-                                    @foreach($suppliers as $s)
+                                    @foreach ($suppliers as $s)
                                     <option value="{{ $s->id }}">{{ $s->name }}</option> @endforeach
                                 </select>
                             </div>
@@ -681,7 +681,7 @@ $products = \App\Models\Product::all();
 
                             <!-- Menampilkan Tanggal Jatuh Tempo di Tabel -->
                             <td class="p-4 text-sm">
-                                @if($po->due_date)
+                                @if ($po->due_date)
                                     <span class="px-2 py-1 rounded bg-slate-100 text-slate-700 font-medium border border-slate-200">
                                         {{ \Carbon\Carbon::parse($po->due_date)->format('d/m/Y') }}
                                     </span>
@@ -730,7 +730,7 @@ $products = \App\Models\Product::all();
                                 <select name="contact_id" id="contactDropdown" required
                                     class="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
                                     <option value="" disabled selected>-- Pilih Pemasok --</option>
-                                    @foreach($suppliers as $s)
+                                    @foreach ($suppliers as $s)
                                     <option value="{{ $s->id }}">{{ $s->name }}</option> @endforeach
                                 </select>
                             </div>
@@ -1026,7 +1026,7 @@ $products = \App\Models\Product::all();
                             <td class="p-4 text-sm font-bold text-slate-800">{{ $po->reference_no ?: '-' }}</td>
                             <td class="p-4 text-sm font-medium text-blue-700">{{ $po->contact->name }}</td>
                             <td class="p-4 text-sm">
-                                @if($po->due_date)
+                                @if ($po->due_date)
                                     <span class="px-2 py-1 rounded bg-slate-100 text-slate-700 font-medium border border-slate-200">
                                         {{ \Carbon\Carbon::parse($po->due_date)->format('d/m/Y') }}
                                     </span>
@@ -1053,7 +1053,7 @@ $products = \App\Models\Product::all();
         </div>
 
         <!-- MODAL DETAIL UNTUK TIAP PO (DIBUAT OTOMATIS OLEH LOOP) -->
-        @foreach($purchases as $po)
+        @foreach ($purchases as $po)
         <div id="detailModal_{{ $po->id }}" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-[70] p-4">
             <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
                 <div class="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
@@ -1075,7 +1075,7 @@ $products = \App\Models\Product::all();
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($po->items as $item)
+                            @foreach ($po->items as $item)
                             <tr class="hover:bg-slate-50">
                                 <td class="p-3 border text-sm font-medium">{{ $item->product->name ?? $item->product_sku }}</td>
                                 <td class="p-3 border text-sm text-center font-bold text-slate-700">{{ number_format($item->quantity, 0, ',', '.') }}</td>
@@ -1117,7 +1117,7 @@ $products = \App\Models\Product::all();
                                 </div>
                                 <select name="contact_id" id="contactDropdown" required class="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
                                     <option value="" disabled selected>-- Pilih Pemasok --</option>
-                                    @foreach($suppliers as $s) <option value="{{ $s->id }}">{{ $s->name }}</option> @endforeach
+                                    @foreach ($suppliers as $s) <option value="{{ $s->id }}">{{ $s->name }}</option> @endforeach
                                 </select>
                             </div>
                             <div>
@@ -1323,7 +1323,7 @@ $products = \App\Models\Product::all();
                 <p class="text-slate-500 mt-1">Buat dokumen pemesanan barang ke Pemasok/Supplier</p>
             </div>
             <!-- CEK HAK AKSES CREATE (C) -->
-            @if(\App\Models\CompanySetting::canAction('C', 'Pembelian'))
+            @if (\App\Models\CompanySetting::canAction('C', 'Pembelian'))
             <button onclick="document.getElementById('poModal').classList.remove('hidden')"
                 class="bg-orange-500 hover:bg-orange-600 text-white px-5 py-2.5 rounded-lg font-medium transition-colors shadow-sm flex items-center gap-2">
                 <i data-feather="plus" class="w-4 h-4"></i> Buat PO Baru
@@ -1351,7 +1351,7 @@ $products = \App\Models\Product::all();
                             <td class="p-4 text-sm font-bold text-slate-800">{{ $po->reference_no ?: '-' }}</td>
                             <td class="p-4 text-sm font-medium text-blue-700">{{ $po->contact->name }}</td>
                             <td class="p-4 text-sm">
-                                @if($po->due_date)
+                                @if ($po->due_date)
                                     <span class="px-2 py-1 rounded bg-slate-100 text-slate-700 font-medium border border-slate-200">
                                         {{ \Carbon\Carbon::parse($po->due_date)->format('d/m/Y') }}
                                     </span>
@@ -1363,7 +1363,7 @@ $products = \App\Models\Product::all();
 
                             <!-- Kolom Status Berwarna -->
                             <td class="p-4 text-center">
-                                @if($po->status == 'Penawaran')
+                                @if ($po->status == 'Penawaran')
                                     <span class="px-3 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-full text-xs font-bold whitespace-nowrap"><i data-feather="file-text" class="w-3 h-3 inline mr-1"></i>Draf RFQ</span>
                                 @elseif($po->status == 'Menunggu Persetujuan')
                                     <span class="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-xs font-bold whitespace-nowrap"><i data-feather="clock" class="w-3 h-3 inline mr-1"></i>Menunggu</span>
@@ -1386,12 +1386,12 @@ $products = \App\Models\Product::all();
                                     </button>
 
                                     <!-- TOMBOL KHUSUS STATUS PENAWARAN -->
-                                    @if($po->status == 'Penawaran')
+                                    @if ($po->status == 'Penawaran')
                                         <a href="{{ route('purchases.printQuotation', $po->id) }}" target="_blank" class="text-slate-500 hover:text-slate-800 hover:bg-slate-100 p-2 rounded-lg transition-colors border border-slate-200 shadow-sm" title="Cetak Request for Quotation (PDF)">
                                             <i data-feather="printer" class="w-4 h-4"></i>
                                         </a>
 
-                                        @if(\App\Models\CompanySetting::canAction('C', 'Pembelian') || \App\Models\CompanySetting::canAction('U', 'Pembelian'))
+                                        @if (\App\Models\CompanySetting::canAction('C', 'Pembelian') || \App\Models\CompanySetting::canAction('U', 'Pembelian'))
                                         <form action="{{ route('purchases.convertToPo', $po->id) }}" method="POST" onsubmit="return confirm('Harga telah disepakati oleh Supplier? Dokumen akan diubah permanen menjadi Pesanan Pembelian (PO) resmi. Lanjutkan?');">
                                             @csrf
                                             <button type="submit" class="text-orange-600 hover:bg-orange-50 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-orange-200" title="Ubah ke PO">
@@ -1402,7 +1402,7 @@ $products = \App\Models\Product::all();
                                     @endif
 
                                     <!-- Tombol Setuju/Tolak (Khusus Status Menunggu & Memiliki Hak UPDATE) -->
-                                    @if($po->status == 'Menunggu Persetujuan' && \App\Models\CompanySetting::canAction('U', 'Pembelian'))
+                                    @if ($po->status == 'Menunggu Persetujuan' && \App\Models\CompanySetting::canAction('U', 'Pembelian'))
                                         <form action="{{ route('purchases.approve', $po->id) }}" method="POST" onsubmit="return confirm('Apakah Anda yakin ingin MENYETUJUI dokumen ini?');">
                                             @csrf
                                             <button type="submit" class="text-emerald-600 hover:bg-emerald-50 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-emerald-200" title="Setujui PO">
@@ -1426,7 +1426,7 @@ $products = \App\Models\Product::all();
             </table>
         </div>
 
-        @foreach($purchases as $po)
+        @foreach ($purchases as $po)
         <div id="detailModal_{{ $po->id }}" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-[70] p-4">
             <div class="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh]">
                 <div class="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
@@ -1448,7 +1448,7 @@ $products = \App\Models\Product::all();
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($po->items as $item)
+                            @foreach ($po->items as $item)
                             <tr class="hover:bg-slate-50">
                                 <td class="p-3 border text-sm font-medium">{{ $item->product->name ?? $item->product_sku }}</td>
                                 <td class="p-3 border text-sm text-center font-bold text-slate-700">{{ number_format($item->quantity, 0, ',', '.') }}</td>
@@ -1490,7 +1490,7 @@ $products = \App\Models\Product::all();
                                 </div>
                                 <select name="contact_id" id="contactDropdown" required class="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
                                     <option value="" disabled selected>-- Pilih Pemasok --</option>
-                                    @foreach($suppliers as $s) <option value="{{ $s->id }}">{{ $s->name }}</option> @endforeach
+                                    @foreach ($suppliers as $s) <option value="{{ $s->id }}">{{ $s->name }}</option> @endforeach
                                 </select>
                             </div>
                             <div>
@@ -1771,7 +1771,7 @@ $products = \App\Models\Product::all();
             </div>
 
             <!-- CEK HAK AKSES CREATE (C) -->
-            @if(\App\Models\CompanySetting::canAction('C', 'Pembelian'))
+            @if (\App\Models\CompanySetting::canAction('C', 'Pembelian'))
             <button onclick="openPoModal()"
                 class="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2">
                 <i data-feather="plus" class="w-4 h-4"></i> Buat PO Baru
@@ -1800,7 +1800,7 @@ $products = \App\Models\Product::all();
                                 <td class="p-4 text-sm font-bold text-slate-800">{{ $po->reference_no ?: '-' }}</td>
                                 <td class="p-4 text-sm font-medium text-blue-700">{{ $po->contact->name }}</td>
                                 <td class="p-4 text-sm">
-                                    @if($po->due_date)
+                                    @if ($po->due_date)
                                         <span class="px-2 py-1 rounded bg-slate-100 text-slate-700 font-medium border border-slate-200">
                                             {{ \Carbon\Carbon::parse($po->due_date)->format('d/m/Y') }}
                                         </span>
@@ -1812,7 +1812,7 @@ $products = \App\Models\Product::all();
 
                                 <!-- Kolom Status Berwarna -->
                                 <td class="p-4 text-center">
-                                    @if($po->status == 'Penawaran')
+                                    @if ($po->status == 'Penawaran')
                                         <span class="px-3 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-full text-xs font-bold whitespace-nowrap"><i data-feather="file-text" class="w-3 h-3 inline mr-1"></i>Draf RFQ</span>
                                     @elseif($po->status == 'Menunggu Persetujuan')
                                         <span class="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-xs font-bold whitespace-nowrap"><i data-feather="clock" class="w-3 h-3 inline mr-1"></i>Menunggu</span>
@@ -1836,12 +1836,12 @@ $products = \App\Models\Product::all();
                                         </button>
 
                                         <!-- TOMBOL KHUSUS STATUS PENAWARAN (DRAF RFQ) -->
-                                        @if($po->status == 'Penawaran')
+                                        @if ($po->status == 'Penawaran')
                                             <a href="{{ route('purchases.printQuotation', $po->id) }}" target="_blank" class="text-slate-500 hover:text-slate-800 hover:bg-slate-100 p-2 rounded-lg transition-colors border border-slate-200 shadow-sm" title="Cetak Request for Quotation (PDF)">
                                                 <i data-feather="printer" class="w-4 h-4"></i>
                                             </a>
 
-                                            @if(\App\Models\CompanySetting::canAction('C', 'Pembelian') || \App\Models\CompanySetting::canAction('U', 'Pembelian'))
+                                            @if (\App\Models\CompanySetting::canAction('C', 'Pembelian') || \App\Models\CompanySetting::canAction('U', 'Pembelian'))
                                             <form action="{{ route('purchases.convertToPo', $po->id) }}" method="POST" onsubmit="confirmAction(event, this, 'Supplier Deal?', 'Dokumen ini akan dikonversi menjadi Pesanan Pembelian (PO) resmi. Anda yakin?', 'Ya, Konversi ke PO', '#ea580c')">
                                                 @csrf
                                                 <button type="submit" class="text-orange-600 hover:bg-orange-50 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-orange-200" title="Ubah ke PO">
@@ -1852,7 +1852,7 @@ $products = \App\Models\Product::all();
                                         @endif
 
                                         <!-- Tombol Setuju/Tolak (Khusus Status Menunggu & Memiliki Hak UPDATE) -->
-                                        @if($po->status == 'Menunggu Persetujuan' && \App\Models\CompanySetting::canAction('U', 'Pembelian'))
+                                        @if ($po->status == 'Menunggu Persetujuan' && \App\Models\CompanySetting::canAction('U', 'Pembelian'))
                                             <form action="{{ route('purchases.approve', $po->id) }}" method="POST" onsubmit="confirmAction(event, this, 'Setujui PO ini?', 'Dokumen ini akan disahkan dan siap untuk proses penerimaan barang di gudang.', 'Ya, Setujui', '#10b981')">
                                                 @csrf
                                                 <button type="submit" class="text-emerald-600 hover:bg-emerald-50 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-emerald-200" title="Setujui PO">
@@ -1878,7 +1878,7 @@ $products = \App\Models\Product::all();
         </div>
 
         <!-- PERULANGAN MODAL DETAIL UNTUK TIAP PO (BERANIMASI) -->
-        @foreach($purchases as $po)
+        @foreach ($purchases as $po)
         <div id="detailModal_{{ $po->id }}" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-[70] p-4 backdrop-blur-sm transition-all">
             <div id="detailModalContent_{{ $po->id }}" class="bg-white rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh] border-t-4 border-orange-500 transform transition-transform scale-95 origin-center">
                 <div class="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
@@ -1901,7 +1901,7 @@ $products = \App\Models\Product::all();
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach($po->items as $item)
+                                @foreach ($po->items as $item)
                                 <tr class="hover:bg-slate-50 border-b border-slate-100">
                                     <td class="p-3 text-sm font-medium">{{ $item->product->name ?? $item->product_sku }}</td>
                                     <td class="p-3 text-sm text-center font-bold text-slate-700">{{ number_format($item->quantity, 0, ',', '.') }}</td>
@@ -1944,7 +1944,7 @@ $products = \App\Models\Product::all();
                                 </div>
                                 <select name="contact_id" id="contactDropdown" required class="w-full border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
                                     <option value="" disabled selected>-- Pilih Pemasok --</option>
-                                    @foreach($suppliers as $s) <option value="{{ $s->id }}">{{ $s->name }}</option> @endforeach
+                                    @foreach ($suppliers as $s) <option value="{{ $s->id }}">{{ $s->name }}</option> @endforeach
                                 </select>
                             </div>
                             <div>
@@ -2047,7 +2047,7 @@ $products = \App\Models\Product::all();
     <script>
         // --- SWEETALERT2: PESAN GLOBAL (SESSION) ---
         document.addEventListener("DOMContentLoaded", function() {
-            @if(session('success'))
+            @if (session('success'))
                 Swal.fire({
                     icon: 'success',
                     title: 'Berhasil!',
@@ -2059,7 +2059,7 @@ $products = \App\Models\Product::all();
                 });
             @endif
 
-            @if(session('error'))
+            @if (session('error'))
                 Swal.fire({
                     icon: 'error',
                     title: 'Aksi Gagal!',
@@ -2338,7 +2338,7 @@ $products = \App\Models\Product::all();
             </div>
 
             <!-- CEK HAK AKSES CREATE (C) -->
-            @if(\App\Models\CompanySetting::canAction('C', 'Pembelian'))
+            @if (\App\Models\CompanySetting::canAction('C', 'Pembelian'))
             <button onclick="openPoModal()"
                 class="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 dark:bg-orange-600 dark:hover:bg-orange-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2">
                 <i data-feather="plus" class="w-4 h-4"></i> Buat PO Baru
@@ -2367,7 +2367,7 @@ $products = \App\Models\Product::all();
                                 <td class="p-4 text-sm font-bold text-slate-800 dark:text-white">{{ $po->reference_no ?: '-' }}</td>
                                 <td class="p-4 text-sm font-medium text-blue-700 dark:text-blue-400">{{ $po->contact->name }}</td>
                                 <td class="p-4 text-sm">
-                                    @if($po->due_date)
+                                    @if ($po->due_date)
                                         <span class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium border border-slate-200 dark:border-slate-600">
                                             {{ \Carbon\Carbon::parse($po->due_date)->format('d/m/Y') }}
                                         </span>
@@ -2379,7 +2379,7 @@ $products = \App\Models\Product::all();
 
                                 <!-- Kolom Status Berwarna -->
                                 <td class="p-4 text-center">
-                                    @if($po->status == 'Penawaran')
+                                    @if ($po->status == 'Penawaran')
                                         <span class="px-3 py-1 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600 rounded-full text-xs font-bold whitespace-nowrap"><i data-feather="file-text" class="w-3 h-3 inline mr-1"></i>Draf RFQ</span>
                                     @elseif($po->status == 'Menunggu Persetujuan')
                                         <span class="px-3 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-full text-xs font-bold whitespace-nowrap"><i data-feather="clock" class="w-3 h-3 inline mr-1"></i>Menunggu</span>
@@ -2403,12 +2403,12 @@ $products = \App\Models\Product::all();
                                         </button>
 
                                         <!-- TOMBOL KHUSUS STATUS PENAWARAN (DRAF RFQ) -->
-                                        @if($po->status == 'Penawaran')
+                                        @if ($po->status == 'Penawaran')
                                             <a href="{{ route('purchases.printQuotation', $po->id) }}" target="_blank" class="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 p-2 rounded-lg transition-colors border border-slate-200 dark:border-slate-600 shadow-sm" title="Cetak Request for Quotation (PDF)">
                                                 <i data-feather="printer" class="w-4 h-4"></i>
                                             </a>
 
-                                            @if(\App\Models\CompanySetting::canAction('C', 'Pembelian') || \App\Models\CompanySetting::canAction('U', 'Pembelian'))
+                                            @if (\App\Models\CompanySetting::canAction('C', 'Pembelian') || \App\Models\CompanySetting::canAction('U', 'Pembelian'))
                                             <form action="{{ route('purchases.convertToPo', $po->id) }}" method="POST" onsubmit="confirmAction(event, this, 'Supplier Deal?', 'Dokumen ini akan dikonversi menjadi Pesanan Pembelian (PO) resmi. Anda yakin?', 'Ya, Konversi ke PO', '#ea580c')">
                                                 @csrf
                                                 <button type="submit" class="text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900/20 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-orange-200 dark:hover:border-orange-800" title="Ubah ke PO">
@@ -2419,7 +2419,7 @@ $products = \App\Models\Product::all();
                                         @endif
 
                                         <!-- Tombol Setuju/Tolak (Khusus Status Menunggu & Memiliki Hak UPDATE) -->
-                                        @if($po->status == 'Menunggu Persetujuan' && \App\Models\CompanySetting::canAction('U', 'Pembelian'))
+                                        @if ($po->status == 'Menunggu Persetujuan' && \App\Models\CompanySetting::canAction('U', 'Pembelian'))
                                             <form action="{{ route('purchases.approve', $po->id) }}" method="POST" onsubmit="confirmAction(event, this, 'Setujui PO ini?', 'Dokumen ini akan disahkan dan siap untuk proses penerimaan barang di gudang.', 'Ya, Setujui', '#10b981')">
                                                 @csrf
                                                 <button type="submit" class="text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-emerald-200 dark:hover:border-emerald-800" title="Setujui PO">
@@ -2445,7 +2445,7 @@ $products = \App\Models\Product::all();
         </div>
 
         <!-- PERULANGAN MODAL DETAIL UNTUK TIAP PO (BERANIMASI) -->
-        @foreach($purchases as $po)
+        @foreach ($purchases as $po)
         <div id="detailModal_{{ $po->id }}" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[70] p-4 backdrop-blur-sm transition-all">
             <div id="detailModalContent_{{ $po->id }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh] border-t-4 border-orange-500 transform transition-transform scale-95 origin-center transition-colors">
                 <div class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
@@ -2474,7 +2474,7 @@ $products = \App\Models\Product::all();
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach($po->items as $item)
+                                @foreach ($po->items as $item)
                                 <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/30 border-b border-slate-100 dark:border-slate-700">
                                     <td class="p-3 text-sm font-medium text-slate-800 dark:text-slate-200">{{ $item->product->name ?? $item->product_sku }}</td>
                                     <td class="p-3 text-sm text-center font-bold text-slate-700 dark:text-slate-300">{{ number_format($item->quantity, 0, ',', '.') }}</td>
@@ -2517,7 +2517,7 @@ $products = \App\Models\Product::all();
                                 </div>
                                 <select name="contact_id" id="contactDropdown" required class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
                                     <option value="" disabled selected>-- Pilih Pemasok --</option>
-                                    @foreach($suppliers as $s) <option value="{{ $s->id }}">{{ $s->name }}</option> @endforeach
+                                    @foreach ($suppliers as $s) <option value="{{ $s->id }}">{{ $s->name }}</option> @endforeach
                                 </select>
                             </div>
                             <div>
@@ -2621,7 +2621,7 @@ $products = \App\Models\Product::all();
     <script>
         // --- SWEETALERT2: PESAN GLOBAL (SESSION) ---
         document.addEventListener("DOMContentLoaded", function() {
-            @if(session('success'))
+            @if (session('success'))
                 Swal.fire({
                     icon: 'success',
                     title: 'Berhasil!',
@@ -2633,7 +2633,7 @@ $products = \App\Models\Product::all();
                 });
             @endif
 
-            @if(session('error'))
+            @if (session('error'))
                 Swal.fire({
                     icon: 'error',
                     title: 'Aksi Gagal!',
@@ -2908,15 +2908,57 @@ $products = \App\Models\Product::all();
     <script src="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/js/tom-select.complete.min.js"></script>
     <style>
         /* Penyesuaian Tom Select agar menyatu dengan Tailwind & Dark Mode */
-        .ts-control { background-color: transparent !important; border: none !important; padding: 0.25rem !important; color: inherit !important; box-shadow: none !important; min-height: 0 !important; }
-        .dark .ts-control { color: #f8fafc !important; }
-        .ts-control > input { color: inherit !important; }
-        .ts-dropdown { background-color: #ffffff; border-color: #e2e8f0; border-radius: 0.5rem; overflow: hidden; font-size: 0.875rem; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); z-index: 9999 !important; }
-        .dark .ts-dropdown { background-color: #1e293b; border-color: #334155; color: #f8fafc; }
-        .ts-dropdown .option { padding: 0.5rem 1rem; }
-        .dark .ts-dropdown .option:hover, .dark .ts-dropdown .active { background-color: #334155 !important; color: #ffffff !important; }
-        .ts-wrapper.single .ts-control:after { border-color: #94a3b8 transparent transparent transparent; right: 10px; }
-        .ts-wrapper.focus .ts-control { box-shadow: none !important; }
+        .ts-control {
+            background-color: transparent !important;
+            border: none !important;
+            padding: 0.25rem !important;
+            color: inherit !important;
+            box-shadow: none !important;
+            min-height: 0 !important;
+        }
+
+        .dark .ts-control {
+            color: #f8fafc !important;
+        }
+
+        .ts-control>input {
+            color: inherit !important;
+        }
+
+        .ts-dropdown {
+            background-color: #ffffff;
+            border-color: #e2e8f0;
+            border-radius: 0.5rem;
+            overflow: hidden;
+            font-size: 0.875rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            z-index: 9999 !important;
+        }
+
+        .dark .ts-dropdown {
+            background-color: #1e293b;
+            border-color: #334155;
+            color: #f8fafc;
+        }
+
+        .ts-dropdown .option {
+            padding: 0.5rem 1rem;
+        }
+
+        .dark .ts-dropdown .option:hover,
+        .dark .ts-dropdown .active {
+            background-color: #334155 !important;
+            color: #ffffff !important;
+        }
+
+        .ts-wrapper.single .ts-control:after {
+            border-color: #94a3b8 transparent transparent transparent;
+            right: 10px;
+        }
+
+        .ts-wrapper.focus .ts-control {
+            box-shadow: none !important;
+        }
     </style>
 
     <div class="space-y-6 pb-10 relative">
@@ -2925,63 +2967,85 @@ $products = \App\Models\Product::all();
                 <h1 class="text-3xl font-bold text-slate-800 dark:text-white flex items-center gap-3 transition-colors">
                     <i data-feather="shopping-cart" class="text-orange-500 w-7 h-7"></i> Pesanan Pembelian (PO)
                 </h1>
-                <p class="text-slate-500 dark:text-slate-400 mt-1 transition-colors">Buat dokumen pemesanan barang ke Pemasok/Supplier</p>
+                <p class="text-slate-500 dark:text-slate-400 mt-1 transition-colors">Buat dokumen pemesanan barang ke
+                    Pemasok/Supplier</p>
             </div>
 
             <!-- CEK HAK AKSES CREATE (C) -->
-            @if(\App\Models\CompanySetting::canAction('C', 'Pembelian'))
-            <button onclick="openPoModal()"
-                class="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 dark:bg-orange-600 dark:hover:bg-orange-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2">
-                <i data-feather="plus" class="w-4 h-4"></i> Buat PO Baru
-            </button>
+            @if (\App\Models\CompanySetting::canAction('C', 'Pembelian'))
+                <button onclick="openPoModal()"
+                    class="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 dark:bg-orange-600 dark:hover:bg-orange-700 text-white px-5 py-2.5 rounded-lg font-bold text-sm shadow-sm transition-colors flex items-center justify-center gap-2">
+                    <i data-feather="plus" class="w-4 h-4"></i> Buat PO Baru
+                </button>
             @endif
         </div>
 
-        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
+        <div
+            class="bg-white dark:bg-slate-800 rounded-xl shadow-sm border border-slate-200 dark:border-slate-700 overflow-hidden transition-colors">
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse min-w-[900px]">
-                    <thead class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 transition-colors">
+                    <thead
+                        class="bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-700 transition-colors">
                         <tr>
                             <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Tanggal</th>
                             <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">No. Referensi</th>
                             <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Supplier</th>
                             <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300">Jatuh Tempo</th>
-                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-right">Total Transaksi</th>
+                            <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-right">Total
+                                Transaksi</th>
                             <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-center">Status</th>
                             <th class="p-4 text-sm font-semibold text-slate-600 dark:text-slate-300 text-center">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse($purchases as $po)
-                            <tr class="border-b border-slate-50 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
-                                <td class="p-4 text-sm text-slate-700 dark:text-slate-300">{{ \Carbon\Carbon::parse($po->date)->format('d/m/Y') }}</td>
-                                <td class="p-4 text-sm font-bold text-slate-800 dark:text-white">{{ $po->reference_no ?: '-' }}</td>
-                                <td class="p-4 text-sm font-medium text-blue-700 dark:text-blue-400">{{ $po->contact->name }}</td>
+                            <tr
+                                class="border-b border-slate-50 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                                <td class="p-4 text-sm text-slate-700 dark:text-slate-300">
+                                    {{ \Carbon\Carbon::parse($po->date)->format('d/m/Y') }}</td>
+                                <td class="p-4 text-sm font-bold text-slate-800 dark:text-white">
+                                    {{ $po->reference_no ?: '-' }}</td>
+                                <td class="p-4 text-sm font-medium text-blue-700 dark:text-blue-400">
+                                    {{ $po->contact->name }}</td>
                                 <td class="p-4 text-sm">
-                                    @if($po->due_date)
-                                        <span class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium border border-slate-200 dark:border-slate-600">
+                                    @if ($po->due_date)
+                                        <span
+                                            class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-medium border border-slate-200 dark:border-slate-600">
                                             {{ \Carbon\Carbon::parse($po->due_date)->format('d/m/Y') }}
                                         </span>
                                     @else
                                         <span class="text-slate-400 dark:text-slate-500">-</span>
                                     @endif
                                 </td>
-                                <td class="p-4 text-sm font-bold text-slate-800 dark:text-white text-right">Rp {{ number_format($po->total, 0, ',', '.') }}</td>
+                                <td class="p-4 text-sm font-bold text-slate-800 dark:text-white text-right">Rp
+                                    {{ number_format($po->total, 0, ',', '.') }}</td>
 
                                 <!-- Kolom Status Berwarna -->
                                 <td class="p-4 text-center">
-                                    @if($po->status == 'Penawaran')
-                                        <span class="px-3 py-1 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600 rounded-full text-xs font-bold whitespace-nowrap"><i data-feather="file-text" class="w-3 h-3 inline mr-1"></i>Draf RFQ</span>
+                                    @if ($po->status == 'Penawaran')
+                                        <span
+                                            class="px-3 py-1 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-600 rounded-full text-xs font-bold whitespace-nowrap"><i
+                                                data-feather="file-text" class="w-3 h-3 inline mr-1"></i>Draf RFQ</span>
                                     @elseif($po->status == 'Menunggu Persetujuan')
-                                        <span class="px-3 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-full text-xs font-bold whitespace-nowrap"><i data-feather="clock" class="w-3 h-3 inline mr-1"></i>Menunggu</span>
+                                        <span
+                                            class="px-3 py-1 bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 rounded-full text-xs font-bold whitespace-nowrap"><i
+                                                data-feather="clock" class="w-3 h-3 inline mr-1"></i>Menunggu</span>
                                     @elseif($po->status == 'Pesanan')
-                                        <span class="px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 rounded-full text-xs font-bold whitespace-nowrap"><i data-feather="check" class="w-3 h-3 inline mr-1"></i>Disetujui</span>
+                                        <span
+                                            class="px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 rounded-full text-xs font-bold whitespace-nowrap"><i
+                                                data-feather="check" class="w-3 h-3 inline mr-1"></i>Disetujui</span>
                                     @elseif($po->status == 'Ditolak')
-                                        <span class="px-3 py-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 rounded-full text-xs font-bold line-through whitespace-nowrap">Ditolak</span>
+                                        <span
+                                            class="px-3 py-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 rounded-full text-xs font-bold line-through whitespace-nowrap">Ditolak</span>
                                     @elseif($po->status == 'Diretur')
-                                        <span class="px-3 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-800 dark:text-rose-400 rounded-full text-xs font-bold whitespace-nowrap"><i data-feather="corner-up-right" class="w-3 h-3 inline mr-1"></i>Diretur (Kembali)</span>
+                                        <span
+                                            class="px-3 py-1 bg-rose-100 dark:bg-rose-900/30 text-rose-800 dark:text-rose-400 rounded-full text-xs font-bold whitespace-nowrap"><i
+                                                data-feather="corner-up-right" class="w-3 h-3 inline mr-1"></i>Diretur
+                                            (Kembali)
+                                        </span>
                                     @else
-                                        <span class="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold whitespace-nowrap">{{ $po->status }}</span>
+                                        <span
+                                            class="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-full text-xs font-bold whitespace-nowrap">{{ $po->status }}</span>
                                     @endif
                                 </td>
 
@@ -2989,37 +3053,50 @@ $products = \App\Models\Product::all();
                                 <td class="p-4 text-center">
                                     <div class="flex justify-center items-center gap-2">
                                         <!-- Tombol Detail -->
-                                        <button onclick="openDetailModal({{ $po->id }})" class="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-blue-200 dark:hover:border-blue-800" title="Lihat Detail Barang">
+                                        <button onclick="openDetailModal({{ $po->id }})"
+                                            class="text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-blue-200 dark:hover:border-blue-800"
+                                            title="Lihat Detail Barang">
                                             <i data-feather="eye" class="w-4 h-4"></i>
                                         </button>
 
                                         <!-- TOMBOL KHUSUS STATUS PENAWARAN (DRAF RFQ) -->
-                                        @if($po->status == 'Penawaran')
-                                            <a href="{{ route('purchases.printQuotation', $po->id) }}" target="_blank" class="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 p-2 rounded-lg transition-colors border border-slate-200 dark:border-slate-600 shadow-sm" title="Cetak Request for Quotation (PDF)">
+                                        @if ($po->status == 'Penawaran')
+                                            <a href="{{ route('purchases.printQuotation', $po->id) }}" target="_blank"
+                                                class="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 p-2 rounded-lg transition-colors border border-slate-200 dark:border-slate-600 shadow-sm"
+                                                title="Cetak Request for Quotation (PDF)">
                                                 <i data-feather="printer" class="w-4 h-4"></i>
                                             </a>
 
-                                            @if(\App\Models\CompanySetting::canAction('C', 'Pembelian') || \App\Models\CompanySetting::canAction('U', 'Pembelian'))
-                                            <form action="{{ route('purchases.convertToPo', $po->id) }}" method="POST" onsubmit="confirmAction(event, this, 'Supplier Deal?', 'Dokumen ini akan dikonversi menjadi Pesanan Pembelian (PO) resmi. Anda yakin?', 'Ya, Konversi ke PO', '#ea580c')">
-                                                @csrf
-                                                <button type="submit" class="text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900/20 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-orange-200 dark:hover:border-orange-800" title="Ubah ke PO">
-                                                    <i data-feather="arrow-right-circle" class="w-4 h-4"></i>
-                                                </button>
-                                            </form>
+                                            @if (\App\Models\CompanySetting::canAction('C', 'Pembelian') || \App\Models\CompanySetting::canAction('U', 'Pembelian'))
+                                                <form action="{{ route('purchases.convertToPo', $po->id) }}" method="POST"
+                                                    onsubmit="confirmAction(event, this, 'Supplier Deal?', 'Dokumen ini akan dikonversi menjadi Pesanan Pembelian (PO) resmi. Anda yakin?', 'Ya, Konversi ke PO', '#ea580c')">
+                                                    @csrf
+                                                    <button type="submit"
+                                                        class="text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900/20 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-orange-200 dark:hover:border-orange-800"
+                                                        title="Ubah ke PO">
+                                                        <i data-feather="arrow-right-circle" class="w-4 h-4"></i>
+                                                    </button>
+                                                </form>
                                             @endif
                                         @endif
 
                                         <!-- Tombol Setuju/Tolak (Khusus Status Menunggu & Memiliki Hak UPDATE) -->
-                                        @if($po->status == 'Menunggu Persetujuan' && \App\Models\CompanySetting::canAction('U', 'Pembelian'))
-                                            <form action="{{ route('purchases.approve', $po->id) }}" method="POST" onsubmit="confirmAction(event, this, 'Setujui PO ini?', 'Dokumen ini akan disahkan dan siap untuk proses penerimaan barang di gudang.', 'Ya, Setujui', '#10b981')">
+                                        @if ($po->status == 'Menunggu Persetujuan' && \App\Models\CompanySetting::canAction('U', 'Pembelian'))
+                                            <form action="{{ route('purchases.approve', $po->id) }}" method="POST"
+                                                onsubmit="confirmAction(event, this, 'Setujui PO ini?', 'Dokumen ini akan disahkan dan siap untuk proses penerimaan barang di gudang.', 'Ya, Setujui', '#10b981')">
                                                 @csrf
-                                                <button type="submit" class="text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-emerald-200 dark:hover:border-emerald-800" title="Setujui PO">
+                                                <button type="submit"
+                                                    class="text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-emerald-200 dark:hover:border-emerald-800"
+                                                    title="Setujui PO">
                                                     <i data-feather="check-circle" class="w-4 h-4"></i>
                                                 </button>
                                             </form>
-                                            <form action="{{ route('purchases.reject', $po->id) }}" method="POST" onsubmit="confirmAction(event, this, 'Tolak PO ini?', 'Pesanan ini akan ditolak secara permanen dan tidak dapat diproses lebih lanjut.', 'Ya, Tolak', '#ef4444')">
+                                            <form action="{{ route('purchases.reject', $po->id) }}" method="POST"
+                                                onsubmit="confirmAction(event, this, 'Tolak PO ini?', 'Pesanan ini akan ditolak secara permanen dan tidak dapat diproses lebih lanjut.', 'Ya, Tolak', '#ef4444')">
                                                 @csrf
-                                                <button type="submit" class="text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-red-200 dark:hover:border-red-800" title="Tolak PO">
+                                                <button type="submit"
+                                                    class="text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 p-2 rounded-lg transition-colors shadow-sm border border-transparent hover:border-red-200 dark:hover:border-red-800"
+                                                    title="Tolak PO">
                                                     <i data-feather="x-circle" class="w-4 h-4"></i>
                                                 </button>
                                             </form>
@@ -3028,7 +3105,10 @@ $products = \App\Models\Product::all();
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="7" class="p-10 text-center text-slate-500 dark:text-slate-400">Belum ada pesanan pembelian.</td></tr>
+                            <tr>
+                                <td colspan="7" class="p-10 text-center text-slate-500 dark:text-slate-400">Belum ada
+                                    pesanan pembelian.</td>
+                            </tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -3036,114 +3116,233 @@ $products = \App\Models\Product::all();
         </div>
 
         <!-- PERULANGAN MODAL DETAIL UNTUK TIAP PO (BERANIMASI) -->
-        @foreach($purchases as $po)
-        <div id="detailModal_{{ $po->id }}" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[70] p-4 backdrop-blur-sm transition-all">
-            <div id="detailModalContent_{{ $po->id }}" class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh] border-t-4 border-orange-500 transform transition-transform scale-95 origin-center transition-colors">
-                <div class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
-                    <h3 class="text-xl font-bold text-slate-800 dark:text-white">Rincian Dokumen: {{ $po->reference_no ?: '#'.$po->id }}</h3>
-                    <button onclick="closeDetailModal({{ $po->id }})" class="text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"><i data-feather="x"></i></button>
-                </div>
-                <div class="p-6 overflow-y-auto custom-scrollbar">
-                    <div class="grid grid-cols-2 gap-4 mb-6">
-                        <div>
-                            <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold mb-1">Supplier / Pemasok</p>
-                            <p class="font-bold text-slate-800 dark:text-white text-lg">{{ $po->contact->name }}</p>
-                        </div>
-                        <div class="text-right">
-                            <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold mb-1">Tanggal Terbit</p>
-                            <p class="font-bold text-slate-800 dark:text-white text-lg">{{ \Carbon\Carbon::parse($po->date)->format('d F Y') }}</p>
-                        </div>
+        @foreach ($purchases as $po)
+            <div id="detailModal_{{ $po->id }}"
+                class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[70] p-4 backdrop-blur-sm transition-all">
+                <div id="detailModalContent_{{ $po->id }}"
+                    class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[90vh] border-t-4 border-orange-500 transform transition-transform scale-95 origin-center transition-colors">
+                    <div
+                        class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+                        <h3 class="text-xl font-bold text-slate-800 dark:text-white">Rincian Dokumen:
+                            {{ $po->reference_no ?: '#' . $po->id }}</h3>
+                        <button onclick="closeDetailModal({{ $po->id }})"
+                            class="text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"><i
+                                data-feather="x"></i></button>
                     </div>
-                    <div class="overflow-x-auto border border-slate-300 dark:border-slate-600 rounded-lg">
-                        <table class="w-full text-left border-collapse">
-                            <thead class="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300">
-                                <tr>
-                                    <th class="p-3 border-b dark:border-slate-600 text-sm font-semibold">Produk</th>
-                                    <th class="p-3 border-b dark:border-slate-600 text-sm font-semibold text-center">Qty</th>
-                                    <th class="p-3 border-b dark:border-slate-600 text-sm font-semibold text-right">Harga Beli</th>
-                                    <th class="p-3 border-b dark:border-slate-600 text-sm font-semibold text-right">Subtotal</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach($po->items as $item)
-                                <tr class="hover:bg-slate-50 dark:hover:bg-slate-700/30 border-b border-slate-100 dark:border-slate-700">
-                                    <td class="p-3 text-sm font-medium text-slate-800 dark:text-slate-200">{{ $item->product->name ?? $item->product_sku }}</td>
-                                    <td class="p-3 text-sm text-center font-bold text-slate-700 dark:text-slate-300">{{ number_format($item->quantity, 0, ',', '.') }}</td>
-                                    <td class="p-3 text-sm text-right text-slate-600 dark:text-slate-400">Rp {{ number_format($item->price, 0, ',', '.') }}</td>
-                                    <td class="p-3 text-sm text-right font-bold text-slate-800 dark:text-white">Rp {{ number_format($item->sub_total, 0, ',', '.') }}</td>
-                                </tr>
-                                @endforeach
-                            </tbody>
-                            <tfoot>
-                                <tr class="bg-slate-50 dark:bg-slate-700/50">
-                                    <th colspan="3" class="p-3 text-right font-bold text-slate-600 dark:text-slate-400 uppercase">Grand Total Keseluruhan</th>
-                                    <th class="p-3 text-right font-black text-blue-700 dark:text-blue-400 text-lg">Rp {{ number_format($po->total, 0, ',', '.') }}</th>
-                                </tr>
-                            </tfoot>
-                        </table>
+                    <div class="p-6 overflow-y-auto custom-scrollbar">
+                        <div class="grid grid-cols-2 gap-4 mb-6">
+                            <div>
+                                <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold mb-1">Supplier / Pemasok
+                                </p>
+                                <p class="font-bold text-slate-800 dark:text-white text-lg">{{ $po->contact->name }}</p>
+                            </div>
+                            <div class="text-right">
+                                <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold mb-1">Tanggal Terbit</p>
+                                <p class="font-bold text-slate-800 dark:text-white text-lg">
+                                    {{ \Carbon\Carbon::parse($po->date)->format('d F Y') }}</p>
+                            </div>
+                        </div>
+                        <div class="overflow-x-auto border border-slate-300 dark:border-slate-600 rounded-lg">
+                            <table class="w-full text-left border-collapse">
+                                <thead class="bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300">
+                                    <tr>
+                                        <th class="p-3 border-b dark:border-slate-600 text-sm font-semibold">Produk</th>
+                                        <th class="p-3 border-b dark:border-slate-600 text-sm font-semibold text-center">
+                                            Qty</th>
+                                        <th class="p-3 border-b dark:border-slate-600 text-sm font-semibold text-right">
+                                            Harga Beli</th>
+                                        <th class="p-3 border-b dark:border-slate-600 text-sm font-semibold text-right">
+                                            Diskon</th>
+                                        <th class="p-3 border-b dark:border-slate-600 text-sm font-semibold text-right">
+                                            Subtotal</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($po->items as $item)
+                                        <tr
+                                            class="hover:bg-slate-50 dark:hover:bg-slate-700/30 border-b border-slate-100 dark:border-slate-700">
+                                            <td class="p-3 text-sm font-medium text-slate-800 dark:text-slate-200">
+                                                {{ $item->product->name ?? $item->product_sku }}</td>
+                                            <td
+                                                class="p-3 text-sm text-center font-bold text-slate-700 dark:text-slate-300">
+                                                {{ number_format($item->quantity, 0, ',', '.') }}</td>
+                                            <td class="p-3 text-sm text-right text-slate-600 dark:text-slate-400">Rp
+                                                {{ number_format($item->price, 0, ',', '.') }}</td>
+                                            <td class="p-3 text-sm text-right text-rose-600 dark:text-rose-400">
+                                                {{ ($item->discount ?? 0) > 0 ? '-Rp ' . number_format($item->discount, 0, ',', '.') : '-' }}
+                                            </td>
+                                            <td class="p-3 text-sm text-right font-bold text-slate-800 dark:text-white">Rp
+                                                {{ number_format($item->sub_total, 0, ',', '.') }}</td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                                <tfoot>
+                                    <tr class="bg-slate-50 dark:bg-slate-700/50">
+                                        <th colspan="4"
+                                            class="p-3 text-right font-bold text-slate-600 dark:text-slate-400 uppercase">
+                                            Grand Total Keseluruhan</th>
+                                        <th class="p-3 text-right font-black text-blue-700 dark:text-blue-400 text-lg">Rp
+                                            {{ number_format($po->total, 0, ',', '.') }}</th>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>
-        </div>
         @endforeach
 
         <!-- Modal Form PO Utama (Beranimasi) -->
-        <div id="poModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-all">
-            <div id="poModalContent" class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-5xl overflow-hidden flex flex-col max-h-[95vh] border-t-4 border-orange-500 transform transition-transform scale-95 origin-center transition-colors">
-                <div class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+        <div id="poModal"
+            class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-all">
+            <div id="poModalContent"
+                class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-5xl overflow-hidden flex flex-col max-h-[95vh] border-t-4 border-orange-500 transform transition-transform scale-95 origin-center transition-colors">
+                <div
+                    class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
                     <h3 class="text-xl font-bold text-slate-800 dark:text-white">Buat Pesanan Pembelian Baru</h3>
-                    <button onclick="closePoModal()" class="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors"><i data-feather="x"></i></button>
+                    <button onclick="closePoModal()"
+                        class="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors"><i
+                            data-feather="x"></i></button>
                 </div>
 
-                <form id="poForm" action="{{ route('purchases.store') }}" method="POST" class="flex flex-col flex-1 overflow-hidden" onsubmit="unformatRibuan(this)">
+                <form id="poForm" action="{{ route('purchases.store') }}" method="POST"
+                    class="flex flex-col flex-1 overflow-hidden" onsubmit="unformatRibuan(this)">
                     @csrf
                     <div class="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-6">
-                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 bg-slate-50 dark:bg-slate-900/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700">
+                        {{-- <div
+                            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 bg-slate-50 dark:bg-slate-900/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700">
                             <div class="lg:col-span-2">
                                 <div class="flex justify-between items-center mb-1">
-                                    <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300">Pilih Supplier</label>
-                                    <button type="button" onclick="openContactModal()" class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:underline flex items-center gap-1">
+                                    <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300">Pilih
+                                        Supplier</label>
+                                    <button type="button" onclick="openContactModal()"
+                                        class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:underline flex items-center gap-1">
                                         <i data-feather="plus" class="w-3 h-3"></i> Tambah Baru
                                     </button>
                                 </div>
-                                <select name="contact_id" id="contactDropdown" required class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                                <select name="contact_id" id="contactDropdown" required
+                                    class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
                                     <option value="" disabled selected>-- Pilih Pemasok --</option>
-                                    @foreach($suppliers as $s) <option value="{{ $s->id }}">{{ $s->name }}</option> @endforeach
+                                    @foreach ($suppliers as $s)
+                                        <option value="{{ $s->id }}">{{ $s->name }}</option>
+                                    @endforeach
                                 </select>
                             </div>
                             <div>
-                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Tanggal</label>
-                                <input type="date" name="date" required value="{{ date('Y-m-d') }}" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 dark:color-scheme-dark">
-                                <style>.dark\:color-scheme-dark::-webkit-calendar-picker-indicator { filter: invert(1); }</style>
+                                <label
+                                    class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Tanggal</label>
+                                <input type="date" name="date" required value="{{ date('Y-m-d') }}"
+                                    class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 dark:color-scheme-dark">
+                                <style>
+                                    .dark\:color-scheme-dark::-webkit-calendar-picker-indicator {
+                                        filter: invert(1);
+                                    }
+                                </style>
                             </div>
                             <div>
-                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Jatuh Tempo</label>
-                                <input type="date" name="due_date" required value="{{ date('Y-m-d') }}" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 dark:color-scheme-dark">
+                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Jatuh
+                                    Tempo</label>
+                                <input type="date" name="due_date" required value="{{ date('Y-m-d') }}"
+                                    class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 dark:color-scheme-dark">
                             </div>
                             <div>
-                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">No. Referensi / PO</label>
-                                <input type="text" value="{{ $nextDocNumber ?? '' }}" disabled class="w-full border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-600 text-slate-500 dark:text-slate-400 rounded-lg p-2.5 text-sm outline-none font-bold cursor-not-allowed text-center">
-                                <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1 font-medium">Diisi otomatis oleh sistem.</p>
+                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">No.
+                                    Referensi / PO</label>
+                                <input type="text" value="{{ $nextDocNumber ?? '' }}" disabled
+                                    class="w-full border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-600 text-slate-500 dark:text-slate-400 rounded-lg p-2.5 text-sm outline-none font-bold cursor-not-allowed text-center">
+                                <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1 font-medium">Diisi otomatis
+                                    oleh sistem.</p>
+                            </div>
+                        </div> --}}
+
+                        <div
+                            class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4 bg-slate-50 dark:bg-slate-900/50 p-4 rounded-lg border border-slate-200 dark:border-slate-700">
+                            <div class="lg:col-span-2">
+                                <div class="flex justify-between items-center mb-1">
+                                    <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300">Pilih
+                                        Supplier</label>
+                                    <button type="button" onclick="openContactModal()"
+                                        class="text-xs font-bold text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 hover:underline flex items-center gap-1">
+                                        <i data-feather="plus" class="w-3 h-3"></i> Tambah Baru
+                                    </button>
+                                </div>
+                                <select name="contact_id" id="contactDropdown" required
+                                    class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                                    <option value="" disabled selected>-- Pilih Pemasok --</option>
+                                    @foreach ($suppliers as $s)
+                                        <option value="{{ $s->id }}">{{ $s->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Tanggal
+                                    PO</label>
+                                <input type="date" name="date" id="poDate" required
+                                    value="{{ date('Y-m-d') }}" onchange="syncPoDueDateFromDays()"
+                                    class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 dark:color-scheme-dark">
+                                <style>
+                                    .dark\:color-scheme-dark::-webkit-calendar-picker-indicator {
+                                        filter: invert(1);
+                                    }
+                                </style>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Tempo
+                                    (Hari)</label>
+                                <div class="relative">
+                                    <input type="number" id="poDueDays" min="0" value="0" placeholder="0"
+                                        oninput="syncPoDueDateFromDays()"
+                                        class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 pr-11 text-sm font-bold text-center outline-none focus:ring-2 focus:ring-blue-500">
+                                    <span
+                                        class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 pointer-events-none">Hari</span>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Jatuh
+                                    Tempo</label>
+                                <input type="date" name="due_date" id="poDueDate" required
+                                    value="{{ date('Y-m-d') }}" onchange="syncPoDaysFromDueDate()"
+                                    class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 dark:color-scheme-dark">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">No.
+                                    Referensi / PO</label>
+                                <input type="text" value="{{ $nextDocNumber ?? '' }}" disabled
+                                    class="w-full border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-600 text-slate-500 dark:text-slate-400 rounded-lg p-2.5 text-sm outline-none font-bold cursor-not-allowed text-center">
+                                <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1 font-medium">Diisi otomatis
+                                    oleh sistem.</p>
                             </div>
                         </div>
 
                         <div>
                             <div class="flex justify-between items-center mb-3">
                                 <h4 class="font-bold text-slate-800 dark:text-white">Detail Pesanan Barang</h4>
-                                <button type="button" onclick="addRow()" class="bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1 transition-colors">
+                                <button type="button" onclick="addRow()"
+                                    class="bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 hover:bg-blue-100 dark:hover:bg-blue-900/50 px-3 py-1.5 rounded-lg text-sm font-semibold flex items-center gap-1 transition-colors">
                                     <i data-feather="plus" class="w-3 h-3"></i> Tambah Baris
                                 </button>
                             </div>
 
                             <div class="overflow-x-auto">
-                                <table class="w-full text-left border-collapse border border-slate-300 dark:border-slate-600 min-w-[700px]" id="itemTable">
+                                <table
+                                    class="w-full text-left border-collapse border border-slate-300 dark:border-slate-600 min-w-[700px]"
+                                    id="itemTable">
                                     <thead class="bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
                                         <tr>
-                                            <th class="p-2 border dark:border-slate-600 text-sm font-semibold">Produk (Ketik untuk mencari...)</th>
-                                            <th class="p-2 border dark:border-slate-600 text-sm font-semibold w-24">Qty</th>
-                                            <th class="p-2 border dark:border-slate-600 text-sm font-semibold w-32">Harga Satuan</th>
-                                            <th class="p-2 border dark:border-slate-600 text-sm font-semibold w-24 text-center">PPN</th>
-                                            <th class="p-2 border dark:border-slate-600 text-sm font-semibold w-32 text-right">Subtotal</th>
+                                            <th class="p-2 border dark:border-slate-600 text-sm font-semibold">Produk
+                                                (Ketik untuk mencari...)</th>
+                                            <th class="p-2 border dark:border-slate-600 text-sm font-semibold w-24">Qty
+                                            </th>
+                                            <th class="p-2 border dark:border-slate-600 text-sm font-semibold w-32">Harga
+                                                Satuan</th>
+                                            <th class="p-2 border dark:border-slate-600 text-sm font-semibold w-28">Diskon
+                                                (Rp)</th>
+                                            <th
+                                                class="p-2 border dark:border-slate-600 text-sm font-semibold w-24 text-center">
+                                                PPN</th>
+                                            <th
+                                                class="p-2 border dark:border-slate-600 text-sm font-semibold w-32 text-right">
+                                                Subtotal</th>
                                             <th class="p-2 border dark:border-slate-600 w-12 text-center"></th>
                                         </tr>
                                     </thead>
@@ -3151,18 +3350,24 @@ $products = \App\Models\Product::all();
                                 </table>
                             </div>
 
-                            <div class="mt-4 text-right text-lg font-bold text-blue-700 dark:text-blue-400 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-100 dark:border-blue-900/30 transition-colors">
+                            <div
+                                class="mt-4 text-right text-lg font-bold text-blue-700 dark:text-blue-400 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-100 dark:border-blue-900/30 transition-colors">
                                 GRAND TOTAL: <span id="grandTotalText">Rp 0</span>
                             </div>
                         </div>
                     </div>
 
-                    <div class="p-5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex justify-end gap-3">
-                        <button type="button" onclick="closePoModal()" class="px-5 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors">Batal</button>
+                    <div
+                        class="p-5 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex justify-end gap-3">
+                        <button type="button" onclick="closePoModal()"
+                            class="px-5 py-2.5 text-slate-600 dark:text-slate-400 font-bold hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors">Batal</button>
 
                         <!-- TOMBOL OPSI: QUOTATION ATAU PO LANGSUNG -->
-                        <button type="submit" name="action" value="quotation" class="bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600 px-5 py-2.5 rounded-lg font-bold transition-colors shadow-sm">Simpan Draf (RFQ)</button>
-                        <button type="submit" name="action" value="po" class="bg-orange-500 hover:bg-orange-600 dark:bg-orange-600 dark:hover:bg-orange-700 text-white px-6 py-2.5 rounded-lg font-bold shadow-sm flex items-center gap-2 transition-colors">
+                        <button type="submit" name="action" value="quotation"
+                            class="bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600 px-5 py-2.5 rounded-lg font-bold transition-colors shadow-sm">Simpan
+                            Draf (RFQ)</button>
+                        <button type="submit" name="action" value="po"
+                            class="bg-orange-500 hover:bg-orange-600 dark:bg-orange-600 dark:hover:bg-orange-700 text-white px-6 py-2.5 rounded-lg font-bold shadow-sm flex items-center gap-2 transition-colors">
                             <i data-feather="check" class="w-4 h-4"></i> Simpan Pesanan (PO)
                         </button>
                     </div>
@@ -3171,35 +3376,50 @@ $products = \App\Models\Product::all();
         </div>
 
         <!-- Modal Kontak Cepat (AJAX) -->
-        <div id="quickContactModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4 backdrop-blur-sm transition-all">
-            <div id="quickContactContent" class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col border-t-4 border-orange-500 transform transition-transform scale-95 origin-center transition-colors">
-                <div class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
+        <div id="quickContactModal"
+            class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4 backdrop-blur-sm transition-all">
+            <div id="quickContactContent"
+                class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col border-t-4 border-orange-500 transform transition-transform scale-95 origin-center transition-colors">
+                <div
+                    class="flex justify-between items-center p-5 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50">
                     <h3 class="text-lg font-bold text-slate-800 dark:text-white">Tambah Supplier Baru</h3>
-                    <button onclick="closeContactModal()" class="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors"><i data-feather="x" class="w-5 h-5"></i></button>
+                    <button onclick="closeContactModal()"
+                        class="text-slate-400 dark:text-slate-500 hover:text-red-500 dark:hover:text-red-400 bg-white dark:bg-slate-700 rounded-full p-1 shadow-sm transition-colors"><i
+                            data-feather="x" class="w-5 h-5"></i></button>
                 </div>
                 <form id="quickContactForm" onsubmit="submitQuickContact(event)" class="p-5 space-y-4">
                     <input type="hidden" name="type" value="Supplier">
                     <div class="grid grid-cols-2 gap-4">
                         <div class="col-span-2">
-                            <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama Perusahaan / Pemasok</label>
-                            <input type="text" name="name" required class="w-full border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 font-bold">
+                            <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama
+                                Perusahaan / Pemasok</label>
+                            <input type="text" name="name" required
+                                class="w-full border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 font-bold">
                         </div>
                         <div>
-                            <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">No. Telepon / WA (Opsional)</label>
-                            <input type="text" name="phone" placeholder="08..." class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                            <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">No. Telepon
+                                / WA (Opsional)</label>
+                            <input type="text" name="phone" placeholder="08..."
+                                class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
                         </div>
                         <div>
-                            <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Email (Opsional)</label>
-                            <input type="email" name="email" placeholder="email@contoh.com" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                            <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Email
+                                (Opsional)</label>
+                            <input type="email" name="email" placeholder="email@contoh.com"
+                                class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
                         </div>
                         <div class="col-span-2">
-                            <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Alamat Lengkap</label>
-                            <textarea name="address" rows="3" placeholder="Alamat jalan, kota, provinsi..." class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 resize-none"></textarea>
+                            <label class="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">Alamat
+                                Lengkap</label>
+                            <textarea name="address" rows="3" placeholder="Alamat jalan, kota, provinsi..."
+                                class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 text-slate-800 dark:text-white rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500 resize-none"></textarea>
                         </div>
                     </div>
                     <div class="mt-6 flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-700">
-                        <button type="button" onclick="closeContactModal()" class="px-4 py-2 text-slate-600 dark:text-slate-400 font-bold text-sm bg-slate-100 dark:bg-slate-700 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">Batal</button>
-                        <button type="submit" id="btnSaveContact" class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-md transition-colors flex items-center gap-2">
+                        <button type="button" onclick="closeContactModal()"
+                            class="px-4 py-2 text-slate-600 dark:text-slate-400 font-bold text-sm bg-slate-100 dark:bg-slate-700 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">Batal</button>
+                        <button type="submit" id="btnSaveContact"
+                            class="bg-blue-600 hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600 text-white px-5 py-2 rounded-lg font-bold text-sm shadow-md transition-colors flex items-center gap-2">
                             <i data-feather="save" class="w-4 h-4"></i> Simpan Kontak
                         </button>
                     </div>
@@ -3226,7 +3446,7 @@ $products = \App\Models\Product::all();
 
         // --- SWEETALERT2: PESAN GLOBAL (SESSION) ---
         document.addEventListener("DOMContentLoaded", function() {
-            @if(session('success'))
+            @if (session('success'))
                 Swal.fire({
                     icon: 'success',
                     title: 'Berhasil!',
@@ -3238,7 +3458,7 @@ $products = \App\Models\Product::all();
                 });
             @endif
 
-            @if(session('error'))
+            @if (session('error'))
                 Swal.fire({
                     icon: 'error',
                     title: 'Aksi Gagal!',
@@ -3272,7 +3492,9 @@ $products = \App\Models\Product::all();
                         text: 'Mohon tunggu sebentar.',
                         allowOutsideClick: false,
                         showConfirmButton: false,
-                        didOpen: () => { Swal.showLoading(); }
+                        didOpen: () => {
+                            Swal.showLoading();
+                        }
                     });
                     form.submit();
                 }
@@ -3286,18 +3508,27 @@ $products = \App\Models\Product::all();
                 text: 'Sistem sedang memproses pesanan belanja Anda.',
                 allowOutsideClick: false,
                 showConfirmButton: false,
-                didOpen: () => { Swal.showLoading(); }
+                didOpen: () => {
+                    Swal.showLoading();
+                }
             });
         });
 
         // --- HELPER FORMAT ANGKA ---
         function formatRibuan(inputElement) {
             let value = inputElement.value.replace(/[^0-9]/g, '');
-            if (value !== '') { inputElement.value = parseInt(value, 10).toLocaleString('id-ID'); } else { inputElement.value = ''; }
+            if (value !== '') {
+                inputElement.value = parseInt(value, 10).toLocaleString('id-ID');
+            } else {
+                inputElement.value = '';
+            }
         }
+
         function unformatRibuan(formElement) {
             let formattedInputs = formElement.querySelectorAll('.format-ribuan');
-            formattedInputs.forEach(input => { input.value = input.value.replace(/\./g, ''); });
+            formattedInputs.forEach(input => {
+                input.value = input.value.replace(/\./g, '');
+            });
         }
 
         // --- LOGIKA TABEL DINAMIS (ITEM PEMBELIAN) ---
@@ -3312,8 +3543,34 @@ $products = \App\Models\Product::all();
 
             productsData.forEach(p => {
                 let stokAman = p.total_stock || 0;
-                selectOptions += `<option value="${p.sku}" data-price="${p.buy_price}">[${p.sku}] ${p.name} (Stok: ${stokAman})</option>`;
+                selectOptions +=
+                    `<option value="${p.sku}" data-price="${p.buy_price}">[${p.sku}] ${p.name} (Stok: ${stokAman})</option>`;
             });
+
+            // tr.innerHTML = `
+            //     <td class="p-1 border dark:border-slate-600">
+            //         <select name="items[${rowIdx}][product_sku]" id="product_select_${rowIdx}" required class="w-full p-1.5 text-sm outline-none bg-transparent font-medium dark:text-slate-200">
+            //             ${selectOptions}
+            //         </select>
+            //     </td>
+            //     <td class="p-1 border dark:border-slate-600">
+            //         <input type="text" name="items[${rowIdx}][quantity]" id="qty_${rowIdx}" value="1" required oninput="formatRibuan(this); calcSub(${rowIdx})" class="format-ribuan w-full p-1.5 text-sm text-center outline-none bg-transparent font-bold dark:text-slate-200">
+            //     </td>
+            //     <td class="p-1 border dark:border-slate-600">
+            //         <input type="text" name="items[${rowIdx}][price]" id="price_${rowIdx}" required oninput="formatRibuan(this); calcSub(${rowIdx})" class="format-ribuan w-full p-1.5 text-sm text-right outline-none bg-transparent font-medium dark:text-slate-200">
+            //     </td>
+            //     <td class="p-1 border dark:border-slate-600 text-center">
+            //         <select name="items[${rowIdx}][tax_rate]" id="tax_${rowIdx}" onchange="calcSub(${rowIdx})" class="w-full p-1.5 text-xs font-bold text-orange-600 dark:text-orange-400 outline-none bg-transparent text-center">
+            //             <option value="0">0%</option>
+            //             <option value="11">11%</option>
+            //             <option value="12" selected>12%</option>
+            //         </select>
+            //     </td>
+            //     <td class="p-2 border dark:border-slate-600 text-right text-sm font-bold bg-slate-50 dark:bg-slate-700/50 subtotal-text text-slate-800 dark:text-white" id="subtext_${rowIdx}">Rp 0</td>
+            //     <td class="p-1 border dark:border-slate-600 text-center bg-red-50 dark:bg-red-900/20">
+            //         <button type="button" onclick="this.closest('tr').remove(); calcGrand();" class="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300" title="Hapus Baris"><i data-feather="trash-2" class="w-4 h-4 mx-auto"></i></button>
+            //     </td>
+            // `;
 
             tr.innerHTML = `
                 <td class="p-1 border dark:border-slate-600">
@@ -3327,6 +3584,9 @@ $products = \App\Models\Product::all();
                 <td class="p-1 border dark:border-slate-600">
                     <input type="text" name="items[${rowIdx}][price]" id="price_${rowIdx}" required oninput="formatRibuan(this); calcSub(${rowIdx})" class="format-ribuan w-full p-1.5 text-sm text-right outline-none bg-transparent font-medium dark:text-slate-200">
                 </td>
+                <td class="p-1 border dark:border-slate-600">
+                    <input type="text" name="items[${rowIdx}][discount]" id="disc_${rowIdx}" value="0" oninput="formatRibuan(this); calcSub(${rowIdx})" class="format-ribuan w-full p-1.5 text-sm text-right outline-none bg-transparent font-medium text-rose-600 dark:text-rose-400">
+                </td>
                 <td class="p-1 border dark:border-slate-600 text-center">
                     <select name="items[${rowIdx}][tax_rate]" id="tax_${rowIdx}" onchange="calcSub(${rowIdx})" class="w-full p-1.5 text-xs font-bold text-orange-600 dark:text-orange-400 outline-none bg-transparent text-center">
                         <option value="0">0%</option>
@@ -3339,6 +3599,7 @@ $products = \App\Models\Product::all();
                     <button type="button" onclick="this.closest('tr').remove(); calcGrand();" class="text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300" title="Hapus Baris"><i data-feather="trash-2" class="w-4 h-4 mx-auto"></i></button>
                 </td>
             `;
+
             tbody.appendChild(tr);
 
             // Inisialisasi TomSelect pada baris yang baru ditambahkan
@@ -3357,7 +3618,9 @@ $products = \App\Models\Product::all();
                 }
             });
 
-            if (typeof feather !== 'undefined') { feather.replace(); }
+            if (typeof feather !== 'undefined') {
+                feather.replace();
+            }
             rowIdx++;
         }
 
@@ -3369,12 +3632,31 @@ $products = \App\Models\Product::all();
             calcSub(idx);
         }
 
+        // function calcSub(idx) {
+        //     let rawQ = document.getElementById(`qty_${idx}`).value.replace(/\./g, '') || 0;
+        //     let rawP = document.getElementById(`price_${idx}`).value.replace(/\./g, '') || 0;
+        //     let taxRate = parseInt(document.getElementById(`tax_${idx}`).value) || 0;
+
+        //     let dpp = parseInt(rawQ, 10) * parseInt(rawP, 10);
+        //     let taxAmount = dpp * (taxRate / 100);
+        //     let sub = dpp + taxAmount;
+
+        //     document.getElementById(`subtext_${idx}`).innerText = new Intl.NumberFormat('id-ID', {
+        //         style: 'currency',
+        //         currency: 'IDR'
+        //     }).format(sub);
+        //     calcGrand();
+        // }
+
         function calcSub(idx) {
             let rawQ = document.getElementById(`qty_${idx}`).value.replace(/\./g, '') || 0;
             let rawP = document.getElementById(`price_${idx}`).value.replace(/\./g, '') || 0;
+            let rawD = document.getElementById(`disc_${idx}`)?.value.replace(/\./g, '') || 0;
             let taxRate = parseInt(document.getElementById(`tax_${idx}`).value) || 0;
 
-            let dpp = parseInt(rawQ, 10) * parseInt(rawP, 10);
+            let bruto = parseInt(rawQ, 10) * parseInt(rawP, 10);
+            let disc = Math.min(bruto, parseInt(rawD, 10) || 0);
+            let dpp = bruto - disc;
             let taxAmount = dpp * (taxRate / 100);
             let sub = dpp + taxAmount;
 
@@ -3388,16 +3670,80 @@ $products = \App\Models\Product::all();
                 let idx = el.id.split('_')[1];
                 let rawQ = document.getElementById(`qty_${idx}`).value.replace(/\./g, '') || 0;
                 let rawP = document.getElementById(`price_${idx}`).value.replace(/\./g, '') || 0;
+                let rawD = document.getElementById(`disc_${idx}`)?.value.replace(/\./g, '') || 0;
                 let taxRate = parseInt(document.getElementById(`tax_${idx}`).value) || 0;
 
-                let dpp = parseInt(rawQ, 10) * parseInt(rawP, 10);
+                let bruto = parseInt(rawQ, 10) * parseInt(rawP, 10);
+                let disc = Math.min(bruto, parseInt(rawD, 10) || 0);
+                let dpp = bruto - disc;
                 let taxAmount = dpp * (taxRate / 100);
                 total += (dpp + taxAmount);
             });
             document.getElementById('grandTotalText').innerText = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(total);
         }
 
-        document.addEventListener("DOMContentLoaded", function () { addRow(); });
+        // --- SINKRONISASI 2 ARAH: TEMPO (HARI) <-> TANGGAL JATUH TEMPO ---
+        function parsePoLocalDate(dateStr) {
+            if (!dateStr) return new Date();
+            const [y, m, d] = dateStr.split('-').map(Number);
+            return new Date(y, m - 1, d);
+        }
+
+        function formatPoLocalDate(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function syncPoDueDateFromDays() {
+            const baseInput = document.getElementById('poDate');
+            const daysInput = document.getElementById('poDueDays');
+            const dueInput  = document.getElementById('poDueDate');
+            if (!baseInput || !daysInput || !dueInput) return;
+
+            const days = parseInt(daysInput.value, 10);
+            if (isNaN(days) || days < 0) return;
+
+            const baseDate = parsePoLocalDate(baseInput.value);
+            baseDate.setDate(baseDate.getDate() + days);
+            dueInput.value = formatPoLocalDate(baseDate);
+        }
+
+        function syncPoDaysFromDueDate() {
+            const baseInput = document.getElementById('poDate');
+            const daysInput = document.getElementById('poDueDays');
+            const dueInput  = document.getElementById('poDueDate');
+            if (!baseInput || !daysInput || !dueInput || !dueInput.value) return;
+
+            const baseDate = parsePoLocalDate(baseInput.value);
+            const dueDate  = parsePoLocalDate(dueInput.value);
+            const diffDays = Math.round((dueDate - baseDate) / (1000 * 60 * 60 * 24));
+
+            daysInput.value = diffDays >= 0 ? diffDays : 0;
+        }
+
+        // function calcGrand() {
+        //     let total = 0;
+        //     document.querySelectorAll('[id^="qty_"]').forEach(el => {
+        //         let idx = el.id.split('_')[1];
+        //         let rawQ = document.getElementById(`qty_${idx}`).value.replace(/\./g, '') || 0;
+        //         let rawP = document.getElementById(`price_${idx}`).value.replace(/\./g, '') || 0;
+        //         let taxRate = parseInt(document.getElementById(`tax_${idx}`).value) || 0;
+
+        //         let dpp = parseInt(rawQ, 10) * parseInt(rawP, 10);
+        //         let taxAmount = dpp * (taxRate / 100);
+        //         total += (dpp + taxAmount);
+        //     });
+        //     document.getElementById('grandTotalText').innerText = new Intl.NumberFormat('id-ID', {
+        //         style: 'currency',
+        //         currency: 'IDR'
+        //     }).format(total);
+        // }
+
+        document.addEventListener("DOMContentLoaded", function() {
+            addRow();
+        });
 
         // --- LOGIKA MODAL (ANIMASI CSS SCALE) ---
         function openPoModal() {
@@ -3415,7 +3761,9 @@ $products = \App\Models\Product::all();
             const content = document.getElementById('poModalContent');
             content.classList.remove('scale-100');
             content.classList.add('scale-95');
-            setTimeout(() => { modal.classList.add('hidden'); }, 150);
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 150);
         }
 
         function openDetailModal(id) {
@@ -3433,7 +3781,9 @@ $products = \App\Models\Product::all();
             const content = document.getElementById(`detailModalContent_${id}`);
             content.classList.remove('scale-100');
             content.classList.add('scale-95');
-            setTimeout(() => { modal.classList.add('hidden'); }, 150);
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 150);
         }
 
         // --- LOGIKA MODAL KONTAK CEPAT (AJAX) ---
@@ -3465,12 +3815,16 @@ $products = \App\Models\Product::all();
             const formData = new FormData(form);
 
             btn.disabled = true;
-            btn.innerHTML = '<i class="w-4 h-4 animate-spin border-2 border-white border-t-transparent rounded-full inline-block mr-2"></i> Menyimpan...';
+            btn.innerHTML =
+                '<i class="w-4 h-4 animate-spin border-2 border-white border-t-transparent rounded-full inline-block mr-2"></i> Menyimpan...';
 
             try {
                 const response = await fetch("{{ route('contacts.store') }}", {
                     method: "POST",
-                    headers: { "X-CSRF-TOKEN": "{{ csrf_token() }}", "Accept": "application/json" },
+                    headers: {
+                        "X-CSRF-TOKEN": "{{ csrf_token() }}",
+                        "Accept": "application/json"
+                    },
                     body: formData
                 });
                 const result = await response.json();
