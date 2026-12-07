@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\Web\ExpenseController;
 use App\Http\Controllers\Api\Web\FixedAssetController;
 use App\Http\Controllers\Api\Web\InventoryController as WebInventoryController;
 use App\Http\Controllers\Api\Web\JournalController;
+use App\Http\Controllers\Api\Web\PayrollController;
 use App\Http\Controllers\Api\Web\PurchaseController;
 use App\Http\Controllers\Api\Web\SaleController;
 use App\Http\Controllers\Api\Web\WarehouseController;
@@ -168,4 +169,11 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/contacts', [ContactController::class, 'store']);
     Route::put('/contacts/{id}', [ContactController::class, 'update']);
     Route::delete('/contacts/{id}', [ContactController::class, 'destroy']);
+
+    Route::get('/payroll', [PayrollController::class, 'index']);
+    Route::post('/payroll/employees', [PayrollController::class, 'storeEmployee']);
+    Route::put('/payroll/employees/{id}', [PayrollController::class, 'updateEmployee']);
+    Route::delete('/payroll/employees/{id}', [PayrollController::class, 'destroyEmployee']);
+    Route::post('/payroll/process', [PayrollController::class, 'processPayroll']);
+    Route::get('/payroll/{id}/slip/{employee_id}', [PayrollController::class, 'printSlip']);
 });
