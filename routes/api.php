@@ -60,6 +60,6 @@ Route::prefix('web')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
-        Route::get('/dashboard', [DashboardController::class, 'index']);
+        Route::get('/dashboard', [WebDashboardController::class, 'index']);
     });
 });
