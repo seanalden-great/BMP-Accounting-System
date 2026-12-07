@@ -2014,6 +2014,7 @@ use App\Models\JournalEntry;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
+use App\Models\PurchasePayment;
 
 class PurchaseController extends Controller
 {
@@ -2563,9 +2564,18 @@ class PurchaseController extends Controller
         }
     }
 
+    // public function showDeliveries()
+    // {
+    //     $deliveries = Purchase::with('contact')->where('status', 'Pengiriman')->orderBy('date', 'desc')->get();
+    //     $pendingOrders = Purchase::with(['contact', 'items.product'])->where('status', 'Pesanan')->get();
+    //     $warehouses = Warehouse::orderBy('name', 'asc')->get();
+
+    //     return view('purchases.delivery', compact('deliveries', 'pendingOrders', 'warehouses'));
+    // }
+
     public function showDeliveries()
     {
-        $deliveries = Purchase::with('contact')->where('status', 'Pengiriman')->orderBy('date', 'desc')->get();
+        $deliveries = Purchase::with(['contact', 'items.product'])->where('status', 'Pengiriman')->orderBy('date', 'desc')->get();
         $pendingOrders = Purchase::with(['contact', 'items.product'])->where('status', 'Pesanan')->get();
         $warehouses = Warehouse::orderBy('name', 'asc')->get();
 
@@ -2811,7 +2821,12 @@ class PurchaseController extends Controller
 
     public function payableAging()
     {
-        $unpaidPurchases = Purchase::with('contact')
+        // $unpaidPurchases = Purchase::with('contact')
+        //     ->whereIn('status', ['Pengiriman', 'Dibayar Sebagian'])
+        //     ->orderBy('due_date', 'asc')
+        //     ->get();
+
+        $unpaidPurchases = Purchase::with(['contact', 'items.product'])
             ->whereIn('status', ['Pengiriman', 'Dibayar Sebagian'])
             ->orderBy('due_date', 'asc')
             ->get();
@@ -2858,6 +2873,17 @@ class PurchaseController extends Controller
                 }
             }
 
+            // $details[] = [
+            //     'id'           => $purchase->id,
+            //     'reference_no' => $purchase->reference_no ?: 'PO #' . $purchase->id,
+            //     'supplier'     => $purchase->contact->name,
+            //     'phone'        => $purchase->contact->phone,
+            //     'due_date'     => $purchase->due_date,
+            //     'total'        => $remaining,
+            //     'category'     => $category,
+            //     'days_overdue' => $daysOverdue
+            // ];
+
             $details[] = [
                 'id'           => $purchase->id,
                 'reference_no' => $purchase->reference_no ?: 'PO #' . $purchase->id,
@@ -2866,7 +2892,8 @@ class PurchaseController extends Controller
                 'due_date'     => $purchase->due_date,
                 'total'        => $remaining,
                 'category'     => $category,
-                'days_overdue' => $daysOverdue
+                'days_overdue' => $daysOverdue,
+                'items'        => $purchase->items,
             ];
         }
 

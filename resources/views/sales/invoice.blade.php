@@ -1623,6 +1623,36 @@
                         @endforeach
 
                         {{-- 2. RIWAYAT TAGIHAN LUNAS --}}
+                        {{-- @foreach ($invoices as $inv)
+                            <tr data-status="paid"
+                                class="invoice-row border-b dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
+                                <td class="p-4 font-bold text-sm text-slate-800 dark:text-white">
+                                    {{ $inv->reference_no ?: 'SO #' . $inv->id }}</td>
+                                <td class="p-4 font-bold text-sm text-rose-700 dark:text-rose-400">
+                                    {{ $inv->contact->name ?? '-' }}</td>
+                                <td class="p-4 text-sm font-medium text-slate-700 dark:text-slate-300">
+                                    {{ $inv->due_date ? \Carbon\Carbon::parse($inv->due_date)->format('d/m/Y') : '-' }}
+                                </td>
+                                <td class="p-4 font-bold text-sm text-slate-800 dark:text-white text-right">Rp
+                                    {{ number_format($inv->total, 0, ',', '.') }}</td>
+                                <td class="p-4 font-bold text-sm text-emerald-600 dark:text-emerald-400 text-right">Rp
+                                    {{ number_format($inv->total, 0, ',', '.') }}</td>
+                                <td class="p-4 font-bold text-sm text-slate-400 text-right">Rp 0</td>
+                                <td class="p-4 text-center">
+                                    <span
+                                        class="px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 border border-green-200 dark:border-green-800/30 rounded-full text-xs font-bold">Lunas</span>
+                                </td>
+                                <td class="p-4 text-center">
+                                    <button onclick="openDetailModal({{ $inv->id }})"
+                                        class="text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 p-2 rounded-lg transition-colors border border-transparent hover:border-rose-200 dark:hover:border-rose-800 shadow-sm"
+                                        title="Lihat Detail Barang & Riwayat Bayar">
+                                        <i data-feather="eye" class="w-4 h-4"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        @endforeach --}}
+
+                        {{-- 2. RIWAYAT TAGIHAN LUNAS --}}
                         @foreach ($invoices as $inv)
                             <tr data-status="paid"
                                 class="invoice-row border-b dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors">
@@ -1630,6 +1660,38 @@
                                     {{ $inv->reference_no ?: 'SO #' . $inv->id }}</td>
                                 <td class="p-4 font-bold text-sm text-rose-700 dark:text-rose-400">
                                     {{ $inv->contact->name ?? '-' }}</td>
+                                <td class="p-4 text-xs text-slate-700 dark:text-slate-300 max-w-[230px]">
+                                    @if ($inv->items->count() === 1)
+                                        @php $firstItem = $inv->items->first(); @endphp
+                                        <div class="font-semibold text-slate-800 dark:text-slate-200 truncate"
+                                            title="{{ $firstItem->product->name ?? $firstItem->product_sku }}">
+                                            {{ $firstItem->product->name ?? $firstItem->product_sku }}
+                                        </div>
+                                        <span class="text-[11px] text-slate-500 dark:text-slate-400">
+                                            {{ number_format($firstItem->quantity, 0, ',', '.') }}
+                                            {{ $firstItem->product->unit ?? 'Unit' }}
+                                        </span>
+                                    @elseif ($inv->items->count() > 1)
+                                        <ul class="space-y-1">
+                                            @foreach ($inv->items as $item)
+                                                <li
+                                                    class="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-700/50 px-2 py-1 rounded border border-slate-200/70 dark:border-slate-600/50">
+                                                    <span class="font-medium text-slate-800 dark:text-slate-200 truncate"
+                                                        title="{{ $item->product->name ?? $item->product_sku }}">
+                                                        • {{ $item->product->name ?? $item->product_sku }}
+                                                    </span>
+                                                    <span
+                                                        class="text-[10px] font-bold text-rose-600 dark:text-rose-400 shrink-0">
+                                                        {{ number_format($item->quantity, 0, ',', '.') }}
+                                                        {{ $item->product->unit ?? '' }}
+                                                    </span>
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    @else
+                                        <span class="text-slate-400">-</span>
+                                    @endif
+                                </td>
                                 <td class="p-4 text-sm font-medium text-slate-700 dark:text-slate-300">
                                     {{ $inv->due_date ? \Carbon\Carbon::parse($inv->due_date)->format('d/m/Y') : '-' }}
                                 </td>
