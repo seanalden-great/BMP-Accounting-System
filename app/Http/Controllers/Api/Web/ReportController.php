@@ -1,0 +1,464 @@
+<?php
+
+namespace App\Http\Controllers\Api\Web;
+
+use App\Http\Controllers\Controller;
+use App\Models\Account;
+use App\Models\JournalEntry;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class ReportController extends Controller
+{
+    // Helper untuk menerjemahkan filter (Semua / Harian / Bulanan / Tahunan / Rentang)
+    private function resolvePeriod(Request $request): array
+    {
+        Carbon::setLocale('id');
+
+        $period      = $request->query('period', 'all'); // all | daily | monthly | yearly | custom
+        $date        = $request->query('date', Carbon::today()->toDateString());
+        $month       = $request->query('month', Carbon::today()->format('Y-m'));
+        $year        = $request->query('year', Carbon::today()->format('Y'));
+        $customStart = $request->query('start_date', Carbon::today()->startOfMonth()->toDateString());
+        $customEnd   = $request->query('end_date', Carbon::today()->toDateString());
+
+        $startDate   = null;
+        $endDate     = null;
+        $periodLabel = 'Semua Periode';
+
+        if ($period === 'daily' && $date) {
+            $d           = Carbon::parse($date);
+            $startDate   = $d->toDateString();
+            $endDate     = $d->toDateString();
+            $periodLabel = 'Harian: ' . $d->translatedFormat('d F Y');
+        } elseif ($period === 'monthly' && $month) {
+            $m           = Carbon::createFromFormat('Y-m', $month);
+            $startDate   = $m->copy()->startOfMonth()->toDateString();
+            $endDate     = $m->copy()->endOfMonth()->toDateString();
+            $periodLabel = 'Bulanan: ' . $m->translatedFormat('F Y');
+        } elseif ($period === 'yearly' && $year) {
+            $y           = (int) $year;
+            $startDate   = Carbon::create($y, 1, 1)->toDateString();
+            $endDate     = Carbon::create($y, 12, 31)->toDateString();
+            $periodLabel = 'Tahunan: Tahun ' . $y;
+        } elseif ($period === 'custom' && $customStart && $customEnd) {
+            $s = Carbon::parse($customStart);
+            $e = Carbon::parse($customEnd);
+            if ($s->gt($e)) {
+                [$s, $e] = [$e, $s];
+            }
+            $startDate   = $s->toDateString();
+            $endDate     = $e->toDateString();
+            $periodLabel = 'Periode: ' . $s->translatedFormat('d M Y') . ' s/d ' . $e->translatedFormat('d M Y');
+        }
+
+        return [
+            'period'      => $period,
+            'date'        => $date,
+            'month'       => $month,
+            'year'        => (string) $year,
+            'start_date'  => $customStart,
+            'end_date'    => $customEnd,
+            'queryStart'  => $startDate,
+            'queryEnd'    => $endDate,
+            'periodLabel' => $periodLabel,
+        ];
+    }
+
+    // Helper terpusat untuk menghitung Laba Rugi, Neraca, dan Arus Kas sesuai periode
+    private function buildFinancialData(?string $startDate, ?string $endDate, string $reportType): array
+    {
+        $accounts = Account::orderBy('code', 'asc')->get();
+
+        $summaryQuery = JournalEntry::join('journals', 'journal_entries.journal_id', '=', 'journals.id')
+            ->select(
+                'journal_entries.account_code',
+                DB::raw('COALESCE(SUM(journal_entries.debit), 0) as total_debit'),
+                DB::raw('COALESCE(SUM(journal_entries.credit), 0) as total_credit')
+            );
+
+        // Neraca bersifat kumulatif s/d tanggal akhir; Laba Rugi & Arus Kas sesuai rentang periode
+        if ($reportType === 'balance-sheet') {
+            if ($endDate) {
+                $summaryQuery->whereDate('journals.date', '<=', $endDate);
+            }
+        } else {
+            if ($startDate && $endDate) {
+                $summaryQuery->whereBetween(DB::raw('DATE(journals.date)'), [$startDate, $endDate]);
+            }
+        }
+
+        $summaries = $summaryQuery
+            ->groupBy('journal_entries.account_code')
+            ->get()
+            ->keyBy('account_code');
+
+        $reportData = [];
+        $netProfit  = 0.0;
+
+        foreach ($accounts as $acc) {
+            if ($acc->is_header) {
+                continue;
+            }
+
+            $sum = $summaries->get($acc->code);
+            if (!$sum) {
+                continue;
+            }
+
+            $totalDebit  = (float) $sum->total_debit;
+            $totalCredit = (float) $sum->total_credit;
+            $balance     = 0.0;
+            $accType     = '';
+
+            if (str_starts_with($acc->code, '1') || str_starts_with($acc->code, '2')) {
+                $accType = 'Harta';
+                $balance = str_starts_with($acc->code, '21')
+                    ? ($totalCredit - $totalDebit)
+                    : ($totalDebit - $totalCredit);
+            } elseif (str_starts_with($acc->code, '3')) {
+                $accType = 'Kewajiban';
+                $balance = $totalCredit - $totalDebit;
+            } elseif (str_starts_with($acc->code, '4')) {
+                $accType = 'Modal';
+                $balance = $totalCredit - $totalDebit;
+            } elseif (str_starts_with($acc->code, '5')) {
+                $accType    = 'Pendapatan';
+                $balance    = $totalCredit - $totalDebit;
+                $netProfit += $balance;
+            } elseif (str_starts_with($acc->code, '6')) {
+                $accType    = 'HPP';
+                $balance    = $totalDebit - $totalCredit;
+                $netProfit -= $balance;
+            } elseif (str_starts_with($acc->code, '7')) {
+                $accType    = 'Beban';
+                $balance    = $totalDebit - $totalCredit;
+                $netProfit -= $balance;
+            }
+
+            if ($balance != 0) {
+                $reportData[] = [
+                    'code'    => $acc->code,
+                    'name'    => $acc->name,
+                    'type'    => $accType,
+                    'balance' => $balance,
+                ];
+            }
+        }
+
+        // Algoritma Laporan Arus Kas (Direct Method) sesuai periode
+        $cashFlowData = [
+            'operating_in'  => 0.0,
+            'operating_out' => 0.0,
+            'investing_in'  => 0.0,
+            'investing_out' => 0.0,
+            'financing_in'  => 0.0,
+            'financing_out' => 0.0,
+        ];
+
+        $bankCodes = Account::where(function ($q) {
+            $q->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
+        })->pluck('code')->toArray();
+
+        $bankEntriesQuery = JournalEntry::with('journal.entries')
+            ->whereIn('account_code', $bankCodes);
+
+        if ($startDate && $endDate) {
+            $bankEntriesQuery->whereHas('journal', function ($q) use ($startDate, $endDate) {
+                $q->whereBetween(DB::raw('DATE(date)'), [$startDate, $endDate]);
+            });
+        }
+
+        $bankEntries = $bankEntriesQuery->get();
+
+        foreach ($bankEntries as $bankEntry) {
+            $journal = $bankEntry->journal;
+            if (!$journal) {
+                continue;
+            }
+
+            $lawanEntry = $journal->entries->whereNotIn('account_code', $bankCodes)->first();
+            if ($lawanEntry) {
+                $lawanCode = $lawanEntry->account_code;
+                $isCashIn  = (float) $bankEntry->debit > 0;
+                $amount    = $isCashIn ? (float) $bankEntry->debit : (float) $bankEntry->credit;
+
+                if (str_starts_with($lawanCode, '20')) {
+                    if ($isCashIn) {
+                        $cashFlowData['investing_in'] += $amount;
+                    } else {
+                        $cashFlowData['investing_out'] += $amount;
+                    }
+                } elseif (
+                    str_starts_with($lawanCode, '4') ||
+                    (str_starts_with($lawanCode, '3') && !str_starts_with($lawanCode, '31'))
+                ) {
+                    if ($isCashIn) {
+                        $cashFlowData['financing_in'] += $amount;
+                    } else {
+                        $cashFlowData['financing_out'] += $amount;
+                    }
+                } else {
+                    if ($isCashIn) {
+                        $cashFlowData['operating_in'] += $amount;
+                    } else {
+                        $cashFlowData['operating_out'] += $amount;
+                    }
+                }
+            }
+        }
+
+        return compact('reportData', 'netProfit', 'cashFlowData');
+    }
+
+    // GET /api/web/reports?type=profit-loss|balance-sheet|cash-flow&period=...
+    public function index(Request $request): JsonResponse
+    {
+        $reportType = $request->query('type', 'profit-loss');
+        $filter     = $this->resolvePeriod($request);
+        $data       = $this->buildFinancialData($filter['queryStart'], $filter['queryEnd'], $reportType);
+
+        $detailPendapatanQuery = JournalEntry::with(['journal', 'account'])
+            ->where('account_code', 'LIKE', '5%');
+        $detailHppQuery = JournalEntry::with(['journal', 'account'])
+            ->where('account_code', 'LIKE', '6%');
+
+        if ($filter['queryStart'] && $filter['queryEnd']) {
+            $detailPendapatanQuery->whereHas(
+                'journal',
+                fn($q) => $q->whereBetween(DB::raw('DATE(date)'), [$filter['queryStart'], $filter['queryEnd']])
+            );
+            $detailHppQuery->whereHas(
+                'journal',
+                fn($q) => $q->whereBetween(DB::raw('DATE(date)'), [$filter['queryStart'], $filter['queryEnd']])
+            );
+        }
+
+        $formatDetail = fn($entry) => [
+            'id'           => $entry->id,
+            'account_code' => $entry->account_code,
+            'debit'        => (float) $entry->debit,
+            'credit'       => (float) $entry->credit,
+            'journal'      => $entry->journal ? [
+                'date'         => $entry->journal->date,
+                'description'  => $entry->journal->description,
+                'reference_no' => $entry->journal->reference_no,
+            ] : null,
+        ];
+
+        $detailPendapatan = $detailPendapatanQuery->get()
+            ->sortByDesc(fn($entry) => $entry->journal->date ?? $entry->created_at)
+            ->map($formatDetail)
+            ->values();
+
+        $detailHPP = $detailHppQuery->get()
+            ->sortByDesc(fn($entry) => $entry->journal->date ?? $entry->created_at)
+            ->map($formatDetail)
+            ->values();
+
+        $balanceSheetPeriodLabel = ($reportType === 'balance-sheet' && $filter['queryEnd'])
+            ? 'Posisi Per Tanggal: ' . Carbon::parse($filter['queryEnd'])->translatedFormat('d F Y')
+            : $filter['periodLabel'];
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => [
+                'reportType'       => $reportType,
+                'reportData'       => $data['reportData'],
+                'netProfit'        => $data['netProfit'],
+                'cashFlowData'     => $data['cashFlowData'],
+                'detailPendapatan' => $detailPendapatan,
+                'detailHPP'        => $detailHPP,
+                'filter'           => array_merge($filter, [
+                    'displayLabel' => $balanceSheetPeriodLabel,
+                ]),
+            ],
+        ]);
+    }
+
+    // GET /api/web/reports/export?type=profit-loss&format=excel|json&period=...
+    public function export(Request $request)
+    {
+        Carbon::setLocale('id');
+
+        $reportType = $request->query('type', 'profit-loss');
+        $format     = $request->query('format', 'json');
+        $filter     = $this->resolvePeriod($request);
+
+        $data             = $this->buildFinancialData($filter['queryStart'], $filter['queryEnd'], $reportType);
+        $reportCollection = collect($data['reportData']);
+
+        $revenues    = $reportCollection->where('type', 'Pendapatan')->values();
+        $cogs        = $reportCollection->where('type', 'HPP')->values();
+        $expenses    = $reportCollection->where('type', 'Beban')->values();
+        $assets      = $reportCollection->where('type', 'Harta')->values();
+        $liabilities = $reportCollection->where('type', 'Kewajiban')->values();
+        $equities    = $reportCollection->where('type', 'Modal')->values();
+
+        $totalRevenues        = (float) $revenues->sum('balance');
+        $totalCogs            = (float) $cogs->sum('balance');
+        $totalExpenses        = (float) $expenses->sum('balance');
+        $grossProfit          = $totalRevenues - $totalCogs;
+        $netProfit            = (float) $data['netProfit'];
+        $totalAssets          = (float) $assets->sum('balance');
+        $totalLiabilities     = (float) $liabilities->sum('balance');
+        $totalEquities        = (float) $equities->sum('balance');
+        $liabilitiesAndEquity = $totalLiabilities + $totalEquities + $netProfit;
+
+        $cashFlowData    = $data['cashFlowData'];
+        $netOperating    = $cashFlowData['operating_in'] - $cashFlowData['operating_out'];
+        $netInvesting    = $cashFlowData['investing_in'] - $cashFlowData['investing_out'];
+        $netFinancing    = $cashFlowData['financing_in'] - $cashFlowData['financing_out'];
+        $netCashIncrease = $netOperating + $netInvesting + $netFinancing;
+
+        $titles = [
+            'profit-loss'   => 'LAPORAN LABA RUGI (PROFIT & LOSS)',
+            'balance-sheet' => 'NERACA KEUANGAN (BALANCE SHEET)',
+            'cash-flow'     => 'LAPORAN ARUS KAS (CASH FLOW)',
+        ];
+        $filePrefixes = [
+            'profit-loss'   => 'Laba_Rugi',
+            'balance-sheet' => 'Neraca_Keuangan',
+            'cash-flow'     => 'Arus_Kas',
+        ];
+
+        $reportTitle = $titles[$reportType] ?? $titles['profit-loss'];
+        $filePrefix  = $filePrefixes[$reportType] ?? 'Laporan_Keuangan';
+        $printDate   = Carbon::now()->translatedFormat('d F Y H:i');
+
+        $periodLabel = $filter['periodLabel'];
+        if ($reportType === 'balance-sheet' && $filter['queryEnd']) {
+            $periodLabel = 'Posisi Per Tanggal: ' . Carbon::parse($filter['queryEnd'])->translatedFormat('d F Y');
+        }
+
+        // 1. EKSPOR EXCEL (.xls)
+        if ($format === 'excel') {
+            $suffix   = $filter['queryEnd'] ? $filter['queryEnd'] : Carbon::now()->format('Ymd');
+            $filename = "{$filePrefix}_{$suffix}.xls";
+            $headers  = [
+                'Content-type'        => 'application/vnd.ms-excel',
+                'Content-Disposition' => "attachment; filename={$filename}",
+                'Pragma'              => 'no-cache',
+                'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
+                'Expires'             => '0',
+            ];
+
+            $fmt = fn($val) => $val < 0
+                ? '(Rp ' . number_format(abs($val), 0, ',', '.') . ')'
+                : 'Rp ' . number_format($val, 0, ',', '.');
+
+            $callback = function () use (
+                $reportType, $reportTitle, $periodLabel, $printDate, $fmt,
+                $revenues, $cogs, $expenses, $totalRevenues, $totalCogs, $totalExpenses, $grossProfit, $netProfit,
+                $assets, $liabilities, $equities, $totalAssets, $totalLiabilities, $totalEquities, $liabilitiesAndEquity,
+                $cashFlowData, $netOperating, $netInvesting, $netFinancing, $netCashIncrease
+            ) {
+                echo '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>';
+                echo '<table border="0" style="font-family: Arial, sans-serif;">';
+                echo '<tr><th colspan="3" style="font-size:16px; font-weight:bold; text-align:center;">PT. BERLIAN MANDIRI PERKASA</th></tr>';
+                echo '<tr><th colspan="3" style="font-size:13px; font-weight:bold; text-align:center;">' . e($reportTitle) . '</th></tr>';
+                echo '<tr><td colspan="3" style="font-size:11px; font-weight:bold; text-align:center;">' . e($periodLabel) . '</td></tr>';
+                echo '<tr><td colspan="3" style="font-size:10px; text-align:center;">Dicetak pada: ' . e($printDate) . '</td></tr>';
+                echo '<tr><td colspan="3"></td></tr></table>';
+
+                echo '<table border="1" style="font-family: Arial, sans-serif; font-size: 12px; border-collapse: collapse;">';
+                echo '<thead style="background-color:#e2e8f0;"><tr><th style="padding:8px; width:100px;">Kode</th><th style="padding:8px; width:360px;">Keterangan / Akun</th><th style="padding:8px; width:180px;">Jumlah</th></tr></thead><tbody>';
+
+                if ($reportType === 'profit-loss') {
+                    echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">PENDAPATAN</td></tr>';
+                    foreach ($revenues as $a) {
+                        echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
+                    }
+                    echo '<tr style="font-weight:bold; background-color:#eff6ff;"><td colspan="2" style="padding:8px;">Total Pendapatan</td><td style="padding:8px; text-align:right;">' . $fmt($totalRevenues) . '</td></tr>';
+
+                    echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">HARGA POKOK PENJUALAN (HPP)</td></tr>';
+                    foreach ($cogs as $a) {
+                        echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
+                    }
+                    echo '<tr style="font-weight:bold; background-color:#fff7ed;"><td colspan="2" style="padding:8px;">Total HPP</td><td style="padding:8px; text-align:right;">' . $fmt($totalCogs) . '</td></tr>';
+                    echo '<tr style="font-weight:bold; background-color:#e2e8f0;"><td colspan="2" style="padding:8px;">LABA KOTOR</td><td style="padding:8px; text-align:right;">' . $fmt($grossProfit) . '</td></tr>';
+
+                    echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">BEBAN OPERASIONAL</td></tr>';
+                    foreach ($expenses as $a) {
+                        echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
+                    }
+                    echo '<tr style="font-weight:bold; background-color:#fef2f2;"><td colspan="2" style="padding:8px;">Total Beban Operasional</td><td style="padding:8px; text-align:right;">' . $fmt($totalExpenses) . '</td></tr>';
+                    echo '<tr style="font-weight:bold; background-color:#d1fae5;"><td colspan="2" style="padding:10px;">LABA (RUGI) BERSIH</td><td style="padding:10px; text-align:right;">' . $fmt($netProfit) . '</td></tr>';
+                } elseif ($reportType === 'balance-sheet') {
+                    echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">AKTIVA (HARTA)</td></tr>';
+                    foreach ($assets as $a) {
+                        echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
+                    }
+                    echo '<tr style="font-weight:bold; background-color:#d1fae5;"><td colspan="2" style="padding:8px;">TOTAL AKTIVA</td><td style="padding:8px; text-align:right;">' . $fmt($totalAssets) . '</td></tr>';
+
+                    echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">KEWAJIBAN (UTANG)</td></tr>';
+                    foreach ($liabilities as $a) {
+                        echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
+                    }
+                    echo '<tr style="font-weight:bold;"><td colspan="2" style="padding:8px;">Total Kewajiban</td><td style="padding:8px; text-align:right;">' . $fmt($totalLiabilities) . '</td></tr>';
+
+                    echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">MODAL EKUITAS</td></tr>';
+                    foreach ($equities as $a) {
+                        echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
+                    }
+                    echo '<tr><td style="padding:6px; text-align:center;">-</td><td style="padding:6px; font-weight:bold;">Laba Berjalan</td><td style="padding:6px; text-align:right; font-weight:bold;">' . $fmt($netProfit) . '</td></tr>';
+                    echo '<tr style="font-weight:bold; background-color:#d1fae5;"><td colspan="2" style="padding:10px;">TOTAL PASIVA (KEWAJIBAN + MODAL)</td><td style="padding:10px; text-align:right;">' . $fmt($liabilitiesAndEquity) . '</td></tr>';
+                } elseif ($reportType === 'cash-flow') {
+                    echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">ARUS KAS DARI AKTIVITAS OPERASI</td></tr>';
+                    echo '<tr><td style="padding:6px; text-align:center;">IN</td><td style="padding:6px;">Penerimaan Kas dari Pelanggan &amp; Pendapatan Lain</td><td style="padding:6px; text-align:right;">' . $fmt($cashFlowData['operating_in']) . '</td></tr>';
+                    echo '<tr><td style="padding:6px; text-align:center;">OUT</td><td style="padding:6px;">Pembayaran Kas ke Pemasok &amp; Biaya Operasional</td><td style="padding:6px; text-align:right;">' . $fmt(-$cashFlowData['operating_out']) . '</td></tr>';
+                    echo '<tr style="font-weight:bold; background-color:#eff6ff;"><td colspan="2" style="padding:8px;">Kas Bersih Aktivitas Operasi</td><td style="padding:8px; text-align:right;">' . $fmt($netOperating) . '</td></tr>';
+
+                    echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">ARUS KAS DARI AKTIVITAS INVESTASI</td></tr>';
+                    echo '<tr><td style="padding:6px; text-align:center;">IN</td><td style="padding:6px;">Penerimaan dari Penjualan Aset Tetap</td><td style="padding:6px; text-align:right;">' . $fmt($cashFlowData['investing_in']) . '</td></tr>';
+                    echo '<tr><td style="padding:6px; text-align:center;">OUT</td><td style="padding:6px;">Pembayaran untuk Pembelian Aset Tetap Baru</td><td style="padding:6px; text-align:right;">' . $fmt(-$cashFlowData['investing_out']) . '</td></tr>';
+                    echo '<tr style="font-weight:bold; background-color:#eff6ff;"><td colspan="2" style="padding:8px;">Kas Bersih Aktivitas Investasi</td><td style="padding:8px; text-align:right;">' . $fmt($netInvesting) . '</td></tr>';
+
+                    echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">ARUS KAS DARI AKTIVITAS PENDANAAN</td></tr>';
+                    echo '<tr><td style="padding:6px; text-align:center;">IN</td><td style="padding:6px;">Penerimaan dari Setoran Modal / Pinjaman Bank</td><td style="padding:6px; text-align:right;">' . $fmt($cashFlowData['financing_in']) . '</td></tr>';
+                    echo '<tr><td style="padding:6px; text-align:center;">OUT</td><td style="padding:6px;">Pembayaran Dividen / Pelunasan Hutang Bank</td><td style="padding:6px; text-align:right;">' . $fmt(-$cashFlowData['financing_out']) . '</td></tr>';
+                    echo '<tr style="font-weight:bold; background-color:#eff6ff;"><td colspan="2" style="padding:8px;">Kas Bersih Aktivitas Pendanaan</td><td style="padding:8px; text-align:right;">' . $fmt($netFinancing) . '</td></tr>';
+
+                    echo '<tr style="font-weight:bold; background-color:#f3e8ff;"><td colspan="2" style="padding:10px;">KENAIKAN (PENURUNAN) KAS BERSIH</td><td style="padding:10px; text-align:right;">' . $fmt($netCashIncrease) . '</td></tr>';
+                }
+
+                echo '</tbody></table></body></html>';
+            };
+
+            return response()->stream($callback, 200, $headers);
+        }
+
+        // 2. JSON UNTUK PRINT PREVIEW A4 PORTRAIT DI REACT
+        return response()->json([
+            'status' => 'success',
+            'data'   => compact(
+                'reportType',
+                'reportTitle',
+                'periodLabel',
+                'printDate',
+                'revenues',
+                'cogs',
+                'expenses',
+                'totalRevenues',
+                'totalCogs',
+                'totalExpenses',
+                'grossProfit',
+                'netProfit',
+                'assets',
+                'liabilities',
+                'equities',
+                'totalAssets',
+                'totalLiabilities',
+                'totalEquities',
+                'liabilitiesAndEquity',
+                'cashFlowData',
+                'netOperating',
+                'netInvesting',
+                'netFinancing',
+                'netCashIncrease'
+            ),
+        ]);
+    }
+}

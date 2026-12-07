@@ -18,6 +18,7 @@ use App\Http\Controllers\Api\Web\InventoryController as WebInventoryController;
 use App\Http\Controllers\Api\Web\JournalController;
 use App\Http\Controllers\Api\Web\PayrollController;
 use App\Http\Controllers\Api\Web\PurchaseController;
+use App\Http\Controllers\Api\Web\ReportController;
 use App\Http\Controllers\Api\Web\SaleController;
 use App\Http\Controllers\Api\Web\WarehouseController;
 
@@ -176,4 +177,7 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::delete('/payroll/employees/{id}', [PayrollController::class, 'destroyEmployee']);
     Route::post('/payroll/process', [PayrollController::class, 'processPayroll']);
     Route::get('/payroll/{id}/slip/{employee_id}', [PayrollController::class, 'printSlip']);
+
+    Route::get('/reports/export', [ReportController::class, 'export']);
+    Route::get('/reports', [ReportController::class, 'index']);
 });
