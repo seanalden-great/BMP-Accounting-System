@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\Web\DashboardController as WebDashboardController;
 use App\Http\Controllers\Api\Web\ExpenseController;
 use App\Http\Controllers\Api\Web\FixedAssetController;
 use App\Http\Controllers\Api\Web\InventoryController as WebInventoryController;
+use App\Http\Controllers\Api\Web\JournalController;
 use App\Http\Controllers\Api\Web\PurchaseController;
 use App\Http\Controllers\Api\Web\SaleController;
 use App\Http\Controllers\Api\Web\WarehouseController;
@@ -145,4 +146,12 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::get('/fixed-assets', [FixedAssetController::class, 'index']);
     Route::post('/fixed-assets', [FixedAssetController::class, 'store']);
     Route::post('/fixed-assets/{id}/depreciate', [FixedAssetController::class, 'depreciate']);
+
+    Route::get('/journals/export', [JournalController::class, 'export']);
+    Route::get('/journals/ledger', [JournalController::class, 'ledger']);
+    Route::get('/journals/reconciliation', [JournalController::class, 'reconciliation']);
+    Route::post('/journals/reconciliation/save', [JournalController::class, 'saveReconciliation']);
+    Route::post('/journals/reconciliation/adjust', [JournalController::class, 'reconciliationAdjust']);
+    Route::get('/journals', [JournalController::class, 'index']);
+    Route::post('/journals', [JournalController::class, 'store']);
 });
