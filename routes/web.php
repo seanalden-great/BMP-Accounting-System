@@ -142,7 +142,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
     // Halaman Utama / Dashboard (SEKARANG SUDAH MENGARAH KE CONTROLLER)
-    Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/', function () {
+        return view('welcome');
+    });
+    // Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard', [DashboardController::class, 'index']); // Akses ganda opsional
 
     // Pengaturan

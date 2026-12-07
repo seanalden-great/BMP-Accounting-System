@@ -1,13 +1,14 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\InventoryController;
-use App\Http\Controllers\Api\ApprovalController;
-use App\Http\Controllers\Api\DashboardController;
-use App\Http\Controllers\Api\ProductController;
-use App\Http\Controllers\Api\ProfileController;
-use App\Http\Controllers\Api\RolePermissionController;
+use App\Http\Controllers\Api\Mobile\AuthController;
+use App\Http\Controllers\Api\Mobile\InventoryController;
+use App\Http\Controllers\Api\Mobile\ApprovalController;
+use App\Http\Controllers\Api\Mobile\DashboardController;
+use App\Http\Controllers\Api\Mobile\ProductController;
+use App\Http\Controllers\Api\Mobile\ProfileController;
+use App\Http\Controllers\Api\Mobile\RolePermissionController;
+use App\Http\Controllers\Api\Web\DashboardController as WebDashboardController;
 
 // Rute Publik (Otentikasi)
 Route::post('/login', [AuthController::class, 'login']);
@@ -21,7 +22,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/inventory/master-data', [InventoryController::class, 'getMasterData']);
     Route::get('/inventory/history', [InventoryController::class, 'getHistory']);
     Route::post('/inventory/adjust', [InventoryController::class, 'adjustStock']);
-    Route::post('/inventory/transfer', [InventoryController::class, 'transferStock']); // <--- Tambahkan Ini
+    Route::post('/inventory/transfer', [InventoryController::class, 'transferStock']);
 
     // Modul Dashboard Eksekutif
     Route::get('/dashboard', [DashboardController::class, 'index']);
@@ -48,4 +49,17 @@ Route::middleware('auth:sanctum')->group(function () {
     // Modul Pengaturan Hak Akses (RBAC)
     Route::get('/settings/roles', [RolePermissionController::class, 'index']);
     Route::put('/settings/roles', [RolePermissionController::class, 'update']);
+});
+
+Route::prefix('web')->group(function () {
+    // Public Auth Routes
+    Route::post('/auth/login', [AuthController::class, 'login']);
+    Route::post('/auth/register', [AuthController::class, 'register']);
+
+    // Protected Routes (Wajib Bearer Token Sanctum)
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::get('/auth/me', [AuthController::class, 'me']);
+        Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::get('/dashboard', [DashboardController::class, 'index']);
+    });
 });
