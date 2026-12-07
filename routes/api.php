@@ -19,6 +19,7 @@ use App\Http\Controllers\Api\Web\FixedAssetController;
 use App\Http\Controllers\Api\Web\InventoryController as WebInventoryController;
 use App\Http\Controllers\Api\Web\JournalController;
 use App\Http\Controllers\Api\Web\PayrollController;
+use App\Http\Controllers\Api\Web\ProfileController as WebProfileController;
 use App\Http\Controllers\Api\Web\PurchaseController;
 use App\Http\Controllers\Api\Web\ReportController;
 use App\Http\Controllers\Api\Web\SaleController;
@@ -198,4 +199,7 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/faqs', [FaqController::class, 'store']);
     Route::put('/faqs/{id}', [FaqController::class, 'update']);
     Route::delete('/faqs/{id}', [FaqController::class, 'destroy']);
+
+    Route::get('/profile', [WebProfileController::class, 'index']);
+    Route::put('/profile', [WebProfileController::class, 'update']);
 });
