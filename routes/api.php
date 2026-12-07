@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\Mobile\DashboardController;
 use App\Http\Controllers\Api\Mobile\ProductController;
 use App\Http\Controllers\Api\Mobile\ProfileController;
 use App\Http\Controllers\Api\Mobile\RolePermissionController;
+use App\Http\Controllers\Api\Web\ApprovalController as WebApprovalController;
 use App\Http\Controllers\Api\Web\DashboardController as WebDashboardController;
 
 // Rute Publik (Otentikasi)
@@ -62,4 +63,10 @@ Route::prefix('web')->group(function () {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/dashboard', [WebDashboardController::class, 'index']);
     });
+});
+
+Route::middleware('auth:sanctum')->prefix('web')->group(function () {
+    Route::get('/approvals', [WebApprovalController::class, 'index']);
+    Route::post('/approvals/{type}/{id}/approve', [WebApprovalController::class, 'approve']);
+    Route::post('/approvals/{type}/{id}/reject', [WebApprovalController::class, 'reject']);
 });
