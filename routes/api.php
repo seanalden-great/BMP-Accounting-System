@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\Mobile\ProfileController;
 use App\Http\Controllers\Api\Mobile\RolePermissionController;
 use App\Http\Controllers\Api\Web\AccountController;
 use App\Http\Controllers\Api\Web\ApprovalController as WebApprovalController;
+use App\Http\Controllers\Api\Web\AuditLogController;
 use App\Http\Controllers\Api\Web\ContactController;
 use App\Http\Controllers\Api\Web\DashboardController as WebDashboardController;
 use App\Http\Controllers\Api\Web\ExpenseController;
@@ -180,4 +181,6 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
 
     Route::get('/reports/export', [ReportController::class, 'export']);
     Route::get('/reports', [ReportController::class, 'index']);
+
+    Route::get('/audit-logs', [AuditLogController::class, 'index']);
 });
