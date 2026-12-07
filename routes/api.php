@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\Web\PayrollController;
 use App\Http\Controllers\Api\Web\PurchaseController;
 use App\Http\Controllers\Api\Web\ReportController;
 use App\Http\Controllers\Api\Web\SaleController;
+use App\Http\Controllers\Api\Web\SettingController;
 use App\Http\Controllers\Api\Web\WarehouseController;
 
 // Rute Publik (Otentikasi)
@@ -183,4 +184,12 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::get('/reports', [ReportController::class, 'index']);
 
     Route::get('/audit-logs', [AuditLogController::class, 'index']);
+
+    Route::get('/settings', [SettingController::class, 'index']);
+    Route::put('/settings', [SettingController::class, 'update']);
+    Route::get('/settings/roles', [SettingController::class, 'rolePermissions']);
+    Route::put('/settings/roles', [SettingController::class, 'updateRolePermissions']);
+    Route::get('/settings/users', [SettingController::class, 'users']);
+    Route::put('/settings/users/{id}', [SettingController::class, 'updateUser']);
+    Route::delete('/settings/users/{id}', [SettingController::class, 'deleteUser']);
 });
