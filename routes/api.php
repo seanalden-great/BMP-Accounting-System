@@ -107,4 +107,12 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::put('/expenses/{id}', [ExpenseController::class, 'update']);
     Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy']);
     Route::get('/expenses/export-kbd', [ExpenseController::class, 'exportKbd']);
+
+    Route::get('/products/export', [ProductController::class, 'export']);
+    Route::get('/products', [ProductController::class, 'index']);
+    Route::post('/products', [ProductController::class, 'store']);
+    Route::get('/products/{id}', [ProductController::class, 'show']);
+    Route::put('/products/{id}', [ProductController::class, 'update']);
+    Route::delete('/products/{id}', [ProductController::class, 'destroy']);
+    Route::get('/products/{id}/export-ledger', [ProductController::class, 'exportLedger']);
 });
