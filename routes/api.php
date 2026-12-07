@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\Mobile\ProfileController;
 use App\Http\Controllers\Api\Mobile\RolePermissionController;
 use App\Http\Controllers\Api\Web\ApprovalController as WebApprovalController;
 use App\Http\Controllers\Api\Web\DashboardController as WebDashboardController;
+use App\Http\Controllers\Api\Web\PurchaseController;
 use App\Http\Controllers\Api\Web\SaleController;
 
 // Rute Publik (Otentikasi)
@@ -85,4 +86,18 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/sales/{id}/reject', [SaleController::class, 'reject']);
     Route::post('/sales/{id}/return', [SaleController::class, 'processReturn']);
     Route::post('/sales/{id}/convert', [SaleController::class, 'convertToSo']);
+
+    Route::get('/purchases', [PurchaseController::class, 'index']);
+    Route::post('/purchases', [PurchaseController::class, 'store']);
+    Route::get('/purchases/overview', [PurchaseController::class, 'overview']);
+    Route::get('/purchases/deliveries', [PurchaseController::class, 'showDeliveries']);
+    Route::get('/purchases/bills', [PurchaseController::class, 'showBills']);
+    Route::get('/purchases/aging', [PurchaseController::class, 'payableAging']);
+    Route::get('/purchases/{id}', [PurchaseController::class, 'show']);
+    Route::post('/purchases/{id}/receive', [PurchaseController::class, 'receive']);
+    Route::post('/purchases/{id}/bill', [PurchaseController::class, 'bill']);
+    Route::post('/purchases/{id}/approve', [PurchaseController::class, 'approve']);
+    Route::post('/purchases/{id}/reject', [PurchaseController::class, 'reject']);
+    Route::post('/purchases/{id}/return', [PurchaseController::class, 'processReturn']);
+    Route::post('/purchases/{id}/convert', [PurchaseController::class, 'convertToPo']);
 });
