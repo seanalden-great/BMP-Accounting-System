@@ -17,7 +17,7 @@ class FixedAssetController extends Controller
 {
     private function formatAsset(FixedAsset $ast): array
     {
-        $purchasePrice = (float)$ast->purchase_price;
+        $purchasePrice = (float) $ast->purchase_price;
         $accumDepr     = (float) ($ast->accum_depreciation ?? 0);
 
         return [
@@ -27,7 +27,7 @@ class FixedAssetController extends Controller
             'purchase_price'     => $purchasePrice,
             'useful_life'        => (int) $ast->useful_life,
             'accum_depreciation' => $accumDepr,
-            'book_value'         => max(0, $purchasePrice -$accumDepr),
+            'book_value'         => max(0, $purchasePrice - $accumDepr),
             'status'             => $ast->status,
         ];
     }
@@ -39,16 +39,17 @@ class FixedAssetController extends Controller
             ->orderBy('id', 'desc');
 
         if ($request->filled('status')) {
-            $query->where('status',$request->status);
+            $query->where('status', $request->status);
         }
 
         if ($request->filled('search')) {
-            $query->where('name', 'like', '\%' .$request->search . '%');
+            $query->where('name', 'like', '%' . $request->search . '%');
         }
 
-        $paginated =$query->paginate(15)->withQueryString();
+        $paginated = $query->paginate(15)->withQueryString();
 
-        $banks = Account::where(function ($q) {$q->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
+        $banks = Account::where(function ($q) {
+            $q->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
         })->where('is_header', false)->orderBy('code', 'asc')->get();
 
         $assetAccounts = Account::where('code', 'LIKE', '20%')
@@ -88,7 +89,7 @@ class FixedAssetController extends Controller
             ], 403);
         }
 
-        $validated =$request->validate([
+        $validated = $request->validate([
             'name'            => 'required|string|max:100',
             'purchase_date'   => 'required|date',
             'purchase_price'  => 'required|numeric|min:1',
@@ -112,7 +113,7 @@ class FixedAssetController extends Controller
 
             $journal = Journal::create([
                 'date'         => $validated['purchase_date'],
-                'description'  => 'Pembelian Aset Tetap: ' . $validated['name'] . ' (' .$journalCode . ')',
+                'description'  => 'Pembelian Aset Tetap: ' . $validated['name'] . ' (' . $journalCode . ')',
                 'reference_no' => $journalCode,
             ]);
 
@@ -135,7 +136,9 @@ class FixedAssetController extends Controller
             return response()->json([
                 'status'  => 'success',
                 'message' => 'Aset berhasil didaftarkan dan dibayar!',
-                'data'    => $this->formatAsset($asset), ], 201); } catch (\Exception$e) {
+                'data'    => $this->formatAsset($asset),
+            ], 201);
+        } catch (\Exception $e) {
             DB::rollBack();
             return response()->json([
                 'status'  => 'error',
@@ -167,50 +170,56 @@ class FixedAssetController extends Controller
             }
 
             // Hitung penyusutan 1 bulan (Garis Lurus)
-            $deprAmount = (float) $asset->purchase_price / (int)$asset->useful_life;
+            $deprAmount = (float) $asset->purchase_price / (int) $asset->useful_life;
 
-            if (((float) $asset->accum_depreciation +$deprAmount) >= (float) $asset->purchase_price) {$deprAmount = (float) $asset->purchase_price - (float)$asset->accum_depreciation;
+            if (((float) $asset->accum_depreciation + $deprAmount) >= (float) $asset->purchase_price) {
+                $deprAmount = (float) $asset->purchase_price - (float) $asset->accum_depreciation;
                 $asset->status = 'Lunas Disusutkan';
             }
 
-            $asset->accum_depreciation = (float) $asset->accum_depreciation +$deprAmount;
+            $asset->accum_depreciation = (float) $asset->accum_depreciation + $deprAmount;
             $asset->save();
 
             // 1. Lacak Akun Aset Tetap (20x) saat pembelian awal
             $assetKeyword = '';
-            $buyJournal = Journal::where('reference_no', 'LIKE', 'AST-\%-' .$asset->id)->first();
+            $buyJournal = Journal::where('reference_no', 'LIKE', 'AST-%-' . $asset->id)->first();
 
-            if ($buyJournal) {$buyEntry = JournalEntry::with('account')
+            if ($buyJournal) {
+                $buyEntry = JournalEntry::with('account')
                     ->where('journal_id', $buyJournal->id)
                     ->where('account_code', 'LIKE', '20%')
                     ->first();
 
-                if ($buyEntry &&$buyEntry->account) {
-                    $assetKeyword =$buyEntry->account->name;
+                if ($buyEntry && $buyEntry->account) {
+                    $assetKeyword = $buyEntry->account->name;
                 }
             }
 
             // 2. Cari Akun Akumulasi Penyusutan (21x) yang cocok
             $accumAcc = null;
-            if ($assetKeyword !== '') {$accumAcc = Account::where('code', 'LIKE', '21%')
+            if ($assetKeyword !== '') {
+                $accumAcc = Account::where('code', 'LIKE', '21%')
                     ->where('is_header', false)
                     ->where('name', 'LIKE', '%' . trim($assetKeyword) . '%')
                     ->first();
             }
-            if (!$accumAcc) {$accumAcc = Account::where('code', 'LIKE', '21%')->where('is_header', false)->first();
+            if (!$accumAcc) {
+                $accumAcc = Account::where('code', 'LIKE', '21%')->where('is_header', false)->first();
             }
 
             // 3. Cari Akun Beban Penyusutan (77x) yang cocok
             $deprExpAcc = null;
-            if ($assetKeyword !== '') {$deprExpAcc = Account::where('code', 'LIKE', '77%')
+            if ($assetKeyword !== '') {
+                $deprExpAcc = Account::where('code', 'LIKE', '77%')
                     ->where('is_header', false)
                     ->where('name', 'LIKE', '%' . trim($assetKeyword) . '%')
                     ->first();
             }
-            if (!$deprExpAcc) {$deprExpAcc = Account::where('code', 'LIKE', '77%')->where('is_header', false)->first();
+            if (!$deprExpAcc) {
+                $deprExpAcc = Account::where('code', 'LIKE', '77%')->where('is_header', false)->first();
             }
 
-            if (!$deprExpAcc \vert{}\vert{} !$accumAcc) {
+            if (!$deprExpAcc || !$accumAcc) {
                 DB::rollBack();
                 return response()->json([
                     'status'  => 'error',
@@ -222,7 +231,7 @@ class FixedAssetController extends Controller
 
             $journal = Journal::create([
                 'date'         => Carbon::now(),
-                'description'  => 'Penyusutan 1 Bln: ' . $asset->name . ' (' .$journalCode . ')',
+                'description'  => 'Penyusutan 1 Bln: ' . $asset->name . ' (' . $journalCode . ')',
                 'reference_no' => $journalCode,
             ]);
 
@@ -259,28 +268,29 @@ class FixedAssetController extends Controller
     // GET /api/web/fixed-assets/export?type=internal|pajak&format=csv|json&status=...&search=...
     public function export(Request $request)
     {
-        $type   =$request->query('type', 'internal');
-        $format =$request->query('format', 'json');
-        $status =$request->query('status');
-        $search =$request->query('search');
+        $type   = $request->query('type', 'internal');
+        $format = $request->query('format', 'json');
+        $status = $request->query('status');
+        $search = $request->query('search');
 
         $query = FixedAsset::orderBy('purchase_date', 'desc')->orderBy('id', 'desc');
         if ($status) {
-            $query->where('status',$status);
+            $query->where('status', $status);
         }
         if ($search) {
-            $query->where('name', 'like', '\%' .$search . '%');
+            $query->where('name', 'like', '%' . $search . '%');
         }
-        $assets =$query->get();
+        $assets = $query->get();
 
-        $reportName =$type === 'pajak'
+        $reportName = $type === 'pajak'
             ? 'DAFTAR ASET TETAP & PENYUSUTAN (PAJAK)'
             : 'DAFTAR ASET TETAP & PENYUSUTAN (INTERNAL)';
         if ($status) {
             $reportName .= ' - ' . strtoupper($status);
         }
 
-        if ($format === 'csv') {$headers = [
+        if ($format === 'csv') {
+            $headers = [
                 'Content-type'        => 'application/vnd.ms-excel',
                 'Content-Disposition' => "attachment; filename=AsetTetap_{$type}.xls",
                 'Pragma'              => 'no-cache',
@@ -288,7 +298,7 @@ class FixedAssetController extends Controller
                 'Expires'             => '0',
             ];
 
-            $callback = function () use ($assets,$reportName) {
+            $callback = function () use ($assets, $reportName) {
                 echo '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>';
                 echo '<table border="0" style="font-family: Arial, sans-serif;">';
                 echo '<tr><th colspan="7" style="font-size:16px; font-weight:bold; text-align:center;">PT. BERLIAN MANDIRI PERKASA</th></tr>';
@@ -311,10 +321,11 @@ class FixedAssetController extends Controller
                 $totalSusut = 0;
                 $totalBuku = 0;
 
-                foreach ($assets as $ast) {$bookValue = $ast->purchase_price -$ast->accum_depreciation;
-                    $totalBeli +=$ast->purchase_price;
-                    $totalSusut +=$ast->accum_depreciation;
-                    $totalBuku +=$bookValue;
+                foreach ($assets as $ast) {
+                    $bookValue = $ast->purchase_price - $ast->accum_depreciation;
+                    $totalBeli += $ast->purchase_price;
+                    $totalSusut += $ast->accum_depreciation;
+                    $totalBuku += $bookValue;
 
                     echo '<tr>';
                     echo '<td style="padding:8px; text-align:center;">' . $no++ . '</td>';
@@ -337,7 +348,7 @@ class FixedAssetController extends Controller
                 echo '</tbody></table></body></html>';
             };
 
-            return response()->stream($callback, 200,$headers);
+            return response()->stream($callback, 200, $headers);
         }
 
         $formatted = $assets->map(fn($a) => $this->formatAsset($a))->values();
