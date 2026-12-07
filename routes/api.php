@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\Mobile\ProfileController;
 use App\Http\Controllers\Api\Mobile\RolePermissionController;
 use App\Http\Controllers\Api\Web\ApprovalController as WebApprovalController;
 use App\Http\Controllers\Api\Web\DashboardController as WebDashboardController;
+use App\Http\Controllers\Api\Web\ExpenseController;
 use App\Http\Controllers\Api\Web\PurchaseController;
 use App\Http\Controllers\Api\Web\SaleController;
 
@@ -100,4 +101,10 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/purchases/{id}/reject', [PurchaseController::class, 'reject']);
     Route::post('/purchases/{id}/return', [PurchaseController::class, 'processReturn']);
     Route::post('/purchases/{id}/convert', [PurchaseController::class, 'convertToPo']);
+
+    Route::get('/expenses', [ExpenseController::class, 'index']);
+    Route::post('/expenses', [ExpenseController::class, 'store']);
+    Route::put('/expenses/{id}', [ExpenseController::class, 'update']);
+    Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy']);
+    Route::get('/expenses/export-kbd', [ExpenseController::class, 'exportKbd']);
 });

@@ -1,0 +1,394 @@
+<?php
+
+namespace App\Http\Controllers\Api\Web;
+
+use App\Http\Controllers\Controller;
+use App\Models\Account;
+use App\Models\Contact;
+use App\Models\Expense;
+use App\Models\Journal;
+use App\Models\JournalEntry;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+class ExpenseController extends Controller
+{
+    // GET /api/web/expenses
+    public function index(Request $request): JsonResponse
+    {
+        $startDate = $request->query('start_date');
+        $endDate = $request->query('end_date');
+
+        $query = Expense::with(['contact', 'account', 'paymentAccount']);
+
+        if ($startDate) {
+            $query->whereDate('date', '>=', $startDate);
+        }
+        if ($endDate) {
+            $query->whereDate('date', '<=', $endDate);
+        }
+
+        $expenses = $query->orderBy('date', 'desc')->orderBy('id', 'desc')->get();
+
+        $contacts = Contact::orderBy('name', 'asc')->get();
+        $expenseAccounts = Account::where('code', 'LIKE', '7%')->where('is_header', false)->orderBy('code', 'asc')->get();
+        $paymentAccounts = Account::where(function ($q) {
+            $q->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
+        })->where('is_header', false)->orderBy('code', 'asc')->get();
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => [
+                'expenses'        => $expenses,
+                'contacts'        => $contacts,
+                'expenseAccounts' => $expenseAccounts,
+                'paymentAccounts' => $paymentAccounts,
+                'startDate'       => $startDate,
+                'endDate'         => $endDate,
+            ],
+        ]);
+    }
+
+    // POST /api/web/expenses
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'date'         => 'required|date',
+            'reference_no' => 'nullable|string|max:50',
+            'contact_id'   => 'nullable|exists:contacts,id',
+            'account_code' => 'required|exists:accounts,code',
+            'payment_code' => 'required|exists:accounts,code',
+            'amount'       => 'required|numeric|min:1',
+            'ppn_amount'   => 'nullable|numeric|min:0',
+            'pph_amount'   => 'nullable|numeric|min:0',
+            'description'  => 'required|string',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $ppn = (float) ($validated['ppn_amount'] ?? 0);
+            $pph = (float) ($validated['pph_amount'] ?? 0);
+            $netAmount = (float) $validated['amount'] + $ppn - $pph;
+
+            $expense = Expense::create([
+                'date'         => $validated['date'],
+                'reference_no' => $validated['reference_no'] ?? '',
+                'contact_id'   => $validated['contact_id'] ?? null,
+                'account_code' => $validated['account_code'],
+                'payment_code' => $validated['payment_code'],
+                'amount'       => $validated['amount'],
+                'ppn_amount'   => $ppn,
+                'pph_amount'   => $pph,
+                'description'  => $validated['description'],
+            ]);
+
+            $jDesc = 'Biaya: ' . $validated['description'];
+            if (!empty($validated['reference_no'])) {
+                $jDesc .= ' (Ref: ' . $validated['reference_no'] . ')';
+            }
+
+            $journalCode = 'EXP-' . Carbon::now()->format('Ymd') . '-' . $expense->id;
+            $journal = Journal::create([
+                'date'         => $validated['date'],
+                'description'  => $jDesc,
+                'reference_no' => $journalCode,
+            ]);
+
+            // Jurnal Beban (Debit)
+            JournalEntry::create([
+                'journal_id'   => $journal->id,
+                'account_code' => $validated['account_code'],
+                'debit'        => $validated['amount'],
+                'credit'       => 0,
+            ]);
+
+            // Jurnal PPN Masukan (Debit) jika ada
+            if ($ppn > 0) {
+                $ppnAcc = Account::where('name', 'LIKE', '%PPN Masukan%')->first()
+                    ?? Account::where('code', $validated['account_code'])->first();
+                JournalEntry::create([
+                    'journal_id'   => $journal->id,
+                    'account_code' => $ppnAcc->code,
+                    'debit'        => $ppn,
+                    'credit'       => 0,
+                ]);
+            }
+
+            // Jurnal Hutang PPh (Kredit) jika ada
+            if ($pph > 0) {
+                $pphAcc = Account::where('name', 'LIKE', '%PPh%')->where('code', 'LIKE', '2%')->first()
+                    ?? Account::where('code', $validated['payment_code'])->first();
+                JournalEntry::create([
+                    'journal_id'   => $journal->id,
+                    'account_code' => $pphAcc->code,
+                    'debit'        => 0,
+                    'credit'       => $pph,
+                ]);
+            }
+
+            // Jurnal Kas/Bank (Kredit Sebesar Netto)
+            JournalEntry::create([
+                'journal_id'   => $journal->id,
+                'account_code' => $validated['payment_code'],
+                'debit'        => 0,
+                'credit'       => $netAmount,
+            ]);
+
+            DB::commit();
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => 'Biaya dan Pajaknya berhasil dicatat beserta Jurnalnya!',
+                'data'    => $expense->load(['contact', 'account', 'paymentAccount']),
+            ], 201);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal mencatat pengeluaran biaya: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    // PUT /api/web/expenses/{id}
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'date'         => 'required|date',
+            'reference_no' => 'nullable|string|max:50',
+            'contact_id'   => 'nullable|exists:contacts,id',
+            'account_code' => 'required|exists:accounts,code',
+            'payment_code' => 'required|exists:accounts,code',
+            'amount'       => 'required|numeric|min:1',
+            'ppn_amount'   => 'nullable|numeric|min:0',
+            'pph_amount'   => 'nullable|numeric|min:0',
+            'description'  => 'required|string',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $expense = Expense::findOrFail($id);
+            $oldDate = Carbon::parse($expense->date)->format('Ymd');
+
+            $ppn = (float) ($validated['ppn_amount'] ?? 0);
+            $pph = (float) ($validated['pph_amount'] ?? 0);
+            $netAmount = (float) $validated['amount'] + $ppn - $pph;
+
+            $expense->update([
+                'date'         => $validated['date'],
+                'reference_no' => $validated['reference_no'] ?? '',
+                'contact_id'   => $validated['contact_id'] ?? null,
+                'account_code' => $validated['account_code'],
+                'payment_code' => $validated['payment_code'],
+                'amount'       => $validated['amount'],
+                'ppn_amount'   => $ppn,
+                'pph_amount'   => $pph,
+                'description'  => $validated['description'],
+            ]);
+
+            $jDesc = 'Biaya: ' . $validated['description'];
+            if (!empty($validated['reference_no'])) {
+                $jDesc .= ' (Ref: ' . $validated['reference_no'] . ')';
+            }
+
+            $journalCode = 'EXP-' . $oldDate . '-' . $expense->id;
+            $journal = Journal::where('reference_no', $journalCode)->first();
+
+            if ($journal) {
+                $journal->update([
+                    'date'        => $validated['date'],
+                    'description' => $jDesc,
+                ]);
+                JournalEntry::where('journal_id', $journal->id)->delete();
+
+                JournalEntry::create([
+                    'journal_id'   => $journal->id,
+                    'account_code' => $validated['account_code'],
+                    'debit'        => $validated['amount'],
+                    'credit'       => 0,
+                ]);
+                if ($ppn > 0) {
+                    $ppnAcc = Account::where('name', 'LIKE', '%PPN Masukan%')->first()
+                        ?? Account::where('code', $validated['account_code'])->first();
+                    JournalEntry::create([
+                        'journal_id'   => $journal->id,
+                        'account_code' => $ppnAcc->code,
+                        'debit'        => $ppn,
+                        'credit'       => 0,
+                    ]);
+                }
+                if ($pph > 0) {
+                    $pphAcc = Account::where('name', 'LIKE', '%PPh%')->where('code', 'LIKE', '2%')->first()
+                        ?? Account::where('code', $validated['payment_code'])->first();
+                    JournalEntry::create([
+                        'journal_id'   => $journal->id,
+                        'account_code' => $pphAcc->code,
+                        'debit'        => 0,
+                        'credit'       => $pph,
+                    ]);
+                }
+                JournalEntry::create([
+                    'journal_id'   => $journal->id,
+                    'account_code' => $validated['payment_code'],
+                    'debit'        => 0,
+                    'credit'       => $netAmount,
+                ]);
+            }
+
+            DB::commit();
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => 'Catatan biaya dan jurnal akuntansinya berhasil diperbarui.',
+                'data'    => $expense->load(['contact', 'account', 'paymentAccount']),
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal memperbarui catatan biaya: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    // DELETE /api/web/expenses/{id}
+    public function destroy(int $id): JsonResponse
+    {
+        DB::beginTransaction();
+        try {
+            $expense = Expense::findOrFail($id);
+            $oldDate = Carbon::parse($expense->date)->format('Ymd');
+            $journalCode = 'EXP-' . $oldDate . '-' . $expense->id;
+
+            $journal = Journal::where('reference_no', $journalCode)->first();
+            if ($journal) {
+                JournalEntry::where('journal_id', $journal->id)->delete();
+                $journal->delete();
+            }
+
+            $expense->delete();
+            DB::commit();
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => 'Catatan biaya dan jurnal terkait berhasil dihapus.',
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal menghapus catatan biaya: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    // --- LOGIKA KBD (Anggaran Dana) ---
+    private function generateKbdNumber(): string
+    {
+        $now = Carbon::now();
+        $month = $now->month;
+        $year = $now->year;
+
+        $romanMonths = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI', 7 => 'VII', 8 => 'VIII', 9 => 'IX', 10 => 'X', 11 => 'XI', 12 => 'XII'];
+        $romanMonth = $romanMonths[$month];
+
+        $existingKbdCount = Expense::whereYear('date', $year)
+            ->whereMonth('date', $month)
+            ->whereNotNull('kbd_no')
+            ->distinct('kbd_no')
+            ->count('kbd_no');
+
+        $nextSeq = $existingKbdCount + 1;
+        $seqStr = str_pad((string) $nextSeq, 3, '0', STR_PAD_LEFT);
+
+        return "{$seqStr}/KBD-BMP/{$romanMonth}/{$year}";
+    }
+
+    // GET /api/web/expenses/export-kbd?ids=1,2&format=csv|json&type=internal|pajak
+    public function exportKbd(Request $request)
+    {
+        $rawIds = (string) $request->query('ids', '');
+        $ids = array_filter(explode(',', $rawIds));
+        $format = $request->query('format', 'json');
+        $type = $request->query('type', 'internal');
+
+        $expenses = Expense::whereIn('id', $ids)->orderBy('date', 'asc')->get();
+        if ($expenses->isEmpty()) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Pilih minimal 1 pengeluaran untuk dicetak/ekspor.',
+            ], 422);
+        }
+
+        $kbdNo = $expenses->first()->kbd_no;
+        if (!$kbdNo) {
+            $kbdNo = $this->generateKbdNumber();
+            Expense::whereIn('id', $ids)->update(['kbd_no' => $kbdNo]);
+            $expenses = Expense::whereIn('id', $ids)->orderBy('date', 'asc')->get();
+        }
+
+        $total = (float) $expenses->sum(function ($exp) {
+            return (float) $exp->amount + (float) ($exp->ppn_amount ?? 0) - (float) ($exp->pph_amount ?? 0);
+        });
+
+        $user = $request->user() ?? Auth::user();
+        $creatorName = $user?->full_name ?? ($user?->name ?? 'Nita');
+        Carbon::setLocale('id');
+        $dateStr = Carbon::now()->translatedFormat('d F Y');
+        $reportTitle = $type === 'pajak' ? 'ANGGARAN DANA (PAJAK)' : 'ANGGARAN DANA (INTERNAL)';
+
+        if ($format === 'csv') {
+            $safeKbdFile = str_replace('/', '-', $kbdNo);
+            $headers = [
+                'Content-type'        => 'text/csv',
+                'Content-Disposition' => "attachment; filename=KBD_{$type}_{$safeKbdFile}.csv",
+                'Pragma'              => 'no-cache',
+                'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
+                'Expires'             => '0',
+            ];
+
+            $callback = function () use ($expenses, $kbdNo, $total, $dateStr, $creatorName, $reportTitle) {
+                $file = fopen('php://output', 'w');
+                fputcsv($file, ['PT. BERLIAN MANDIRI PERKASA']);
+                fputcsv($file, [$reportTitle]);
+                fputcsv($file, ['No. ' . $kbdNo]);
+                fputcsv($file, []);
+                fputcsv($file, ['Keperluan :']);
+
+                $i = 1;
+                foreach ($expenses as $exp) {
+                    $netPaid = (float) $exp->amount + (float) ($exp->ppn_amount ?? 0) - (float) ($exp->pph_amount ?? 0);
+                    fputcsv($file, [$i++, $exp->description, 'Rp', $netPaid]);
+                }
+
+                fputcsv($file, []);
+                fputcsv($file, ['', 'TOTAL', 'Rp', $total]);
+                fputcsv($file, []);
+
+                fputcsv($file, ['Surabaya, ' . $dateStr]);
+                fputcsv($file, ['Dibuat Oleh', 'Mengetahui', 'Menyetujui']);
+                fputcsv($file, []);
+                fputcsv($file, []);
+                fputcsv($file, [$creatorName, 'Melisa', 'HARIJANTO']);
+                fclose($file);
+            };
+
+            return response()->stream($callback, 200, $headers);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => [
+                'expenses'    => $expenses,
+                'kbdNo'       => $kbdNo,
+                'total'       => $total,
+                'dateStr'     => $dateStr,
+                'creatorName' => $creatorName,
+                'reportTitle' => $reportTitle,
+            ],
+        ]);
+    }
+}
