@@ -491,4 +491,116 @@ class DashboardController extends Controller
             ],
         ]);
     }
+
+    // GET /api/web/global-notifications (Untuk Lonceng Header & Modal Quick Pay Global)
+    public function globalNotifications(): JsonResponse
+    {
+        $sevenDays = Carbon::today()->addDays(7)->toDateString();
+
+        $mapAlert = fn($item) => [
+            'id'           => $item->id,
+            'reference_no' => $item->reference_no ?: '#' . $item->id,
+            'contact_name' => $item->contact->name ?? '-',
+            'due_date'     => Carbon::parse($item->due_date)->toDateString(),
+            'total'        => max(0, (float) $item->total - (float) ($item->paid_amount ?? 0)),
+        ];
+
+        $poAlerts = Purchase::with('contact')
+            ->whereIn('status', ['Pesanan', 'Pengiriman', 'Dibayar Sebagian'])
+            ->whereNotNull('due_date')
+            ->whereDate('due_date', '<=', $sevenDays)
+            ->orderBy('due_date', 'asc')
+            ->get()
+            ->map($mapAlert)
+            ->values();
+
+        $soAlerts = Sale::with('contact')
+            ->whereIn('status', ['Pesanan', 'Pengiriman', 'Dibayar Sebagian'])
+            ->whereNotNull('due_date')
+            ->whereDate('due_date', '<=', $sevenDays)
+            ->orderBy('due_date', 'asc')
+            ->get()
+            ->map($mapAlert)
+            ->values();
+
+        $bankAccounts = Account::where(function ($query) {
+            $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
+        })
+            ->where('is_header', false)
+            ->orderBy('code', 'asc')
+            ->get(['code', 'name']);
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => [
+                'poAlerts'     => $poAlerts,
+                'soAlerts'     => $soAlerts,
+                'bankAccounts' => $bankAccounts,
+            ],
+        ]);
+    }
+
+    // GET /api/web/calendar/feed.ics (Download File Kalender Tagihan .ics)
+    public function calendarFeed()
+    {
+        $purchases = Purchase::with('contact')
+            ->whereIn('status', ['Pesanan', 'Pengiriman', 'Dibayar Sebagian'])
+            ->whereNotNull('due_date')
+            ->get();
+
+        $sales = Sale::with('contact')
+            ->whereIn('status', ['Pesanan', 'Pengiriman', 'Dibayar Sebagian'])
+            ->whereNotNull('due_date')
+            ->get();
+
+        $lines = [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//PT Berlian Mandiri Perkasa//ERP Finance//ID',
+            'CALSCALE:GREGORIAN',
+            'X-WR-CALNAME:Jadwal Tagihan PT Berlian Mandiri Perkasa',
+        ];
+
+        $dtStamp = Carbon::now('UTC')->format('Ymd\THis\Z');
+
+        foreach ($purchases as $po) {
+            $due   = Carbon::parse($po->due_date)->format('Ymd');
+            $ref   = $po->reference_no ?: 'PO #' . $po->id;
+            $rem   = max(0, (float) $po->total - (float) ($po->paid_amount ?? 0));
+            $nama  = $po->contact->name ?? 'Supplier';
+            $total = number_format($rem, 0, ',', '.');
+
+            $lines[] = 'BEGIN:VEVENT';
+            $lines[] = "UID:po-{$po->id}@bmp-erp.local";
+            $lines[] = "DTSTAMP:{$dtStamp}";
+            $lines[] = "DTSTART;VALUE=DATE:{$due}";
+            $lines[] = "SUMMARY:[HUTANG] {$ref} - {$nama} (Rp {$total})";
+            $lines[] = "DESCRIPTION:Jatuh tempo pembayaran tagihan pembelian {$ref} kepada {$nama} sebesar Rp {$total}.";
+            $lines[] = 'END:VEVENT';
+        }
+
+        foreach ($sales as $so) {
+            $due   = Carbon::parse($so->due_date)->format('Ymd');
+            $ref   = $so->reference_no ?: 'SO #' . $so->id;
+            $rem   = max(0, (float) $so->total - (float) ($so->paid_amount ?? 0));
+            $nama  = $so->contact->name ?? 'Customer';
+            $total = number_format($rem, 0, ',', '.');
+
+            $lines[] = 'BEGIN:VEVENT';
+            $lines[] = "UID:so-{$so->id}@bmp-erp.local";
+            $lines[] = "DTSTAMP:{$dtStamp}";
+            $lines[] = "DTSTART;VALUE=DATE:{$due}";
+            $lines[] = "SUMMARY:[PIUTANG] {$ref} - {$nama} (Rp {$total})";
+            $lines[] = "DESCRIPTION:Jatuh tempo penagihan piutang penjualan {$ref} dari {$nama} sebesar Rp {$total}.";
+            $lines[] = 'END:VEVENT';
+        }
+
+        $lines[] = 'END:VCALENDAR';
+
+        return response(implode("\r\n", $lines), 200, [
+            'Content-Type'        => 'text/calendar; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="jadwal_tagihan_bmp.ics"',
+            'Cache-Control'       => 'no-cache, must-revalidate',
+        ]);
+    }
 }

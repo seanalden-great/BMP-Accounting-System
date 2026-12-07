@@ -202,4 +202,7 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
 
     Route::get('/profile', [WebProfileController::class, 'index']);
     Route::put('/profile', [WebProfileController::class, 'update']);
+
+    Route::get('/global-notifications', [WebDashboardController::class, 'globalNotifications']);
+    Route::get('/calendar/feed.ics', [WebDashboardController::class, 'calendarFeed']);
 });
