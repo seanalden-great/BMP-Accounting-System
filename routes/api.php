@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\Mobile\RolePermissionController;
 use App\Http\Controllers\Api\Web\ApprovalController as WebApprovalController;
 use App\Http\Controllers\Api\Web\DashboardController as WebDashboardController;
 use App\Http\Controllers\Api\Web\ExpenseController;
+use App\Http\Controllers\Api\Web\FixedAssetController;
 use App\Http\Controllers\Api\Web\InventoryController as WebInventoryController;
 use App\Http\Controllers\Api\Web\PurchaseController;
 use App\Http\Controllers\Api\Web\SaleController;
@@ -139,4 +140,9 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/warehouses', [WarehouseController::class, 'store']);
     Route::put('/warehouses/{id}', [WarehouseController::class, 'update']);
     Route::delete('/warehouses/{id}', [WarehouseController::class, 'destroy']);
+
+    Route::get('/fixed-assets/export', [FixedAssetController::class, 'export']);
+    Route::get('/fixed-assets', [FixedAssetController::class, 'index']);
+    Route::post('/fixed-assets', [FixedAssetController::class, 'store']);
+    Route::post('/fixed-assets/{id}/depreciate', [FixedAssetController::class, 'depreciate']);
 });
