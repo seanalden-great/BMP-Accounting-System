@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\Mobile\ProfileController;
 use App\Http\Controllers\Api\Mobile\RolePermissionController;
 use App\Http\Controllers\Api\Web\ApprovalController as WebApprovalController;
 use App\Http\Controllers\Api\Web\DashboardController as WebDashboardController;
+use App\Http\Controllers\Api\Web\SaleController;
 
 // Rute Publik (Otentikasi)
 Route::post('/login', [AuthController::class, 'login']);
@@ -69,4 +70,19 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::get('/approvals', [WebApprovalController::class, 'index']);
     Route::post('/approvals/{type}/{id}/approve', [WebApprovalController::class, 'approve']);
     Route::post('/approvals/{type}/{id}/reject', [WebApprovalController::class, 'reject']);
+
+    Route::get('/sales', [SaleController::class, 'index']);
+    Route::post('/sales', [SaleController::class, 'store']);
+    Route::get('/sales/overview', [SaleController::class, 'overview']);
+    Route::get('/sales/deliveries', [SaleController::class, 'showDeliveries']);
+    Route::get('/sales/invoices', [SaleController::class, 'showInvoices']);
+    Route::get('/sales/aging', [SaleController::class, 'receivableAging']);
+    Route::get('/sales/efaktur', [SaleController::class, 'exportEfaktur']);
+    Route::get('/sales/{id}', [SaleController::class, 'show']);
+    Route::post('/sales/{id}/deliver', [SaleController::class, 'deliver']);
+    Route::post('/sales/{id}/invoice', [SaleController::class, 'invoice']);
+    Route::post('/sales/{id}/approve', [SaleController::class, 'approve']);
+    Route::post('/sales/{id}/reject', [SaleController::class, 'reject']);
+    Route::post('/sales/{id}/return', [SaleController::class, 'processReturn']);
+    Route::post('/sales/{id}/convert', [SaleController::class, 'convertToSo']);
 });
