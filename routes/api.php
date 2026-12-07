@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\Web\AuditLogController;
 use App\Http\Controllers\Api\Web\ContactController;
 use App\Http\Controllers\Api\Web\DashboardController as WebDashboardController;
 use App\Http\Controllers\Api\Web\ExpenseController;
+use App\Http\Controllers\Api\Web\FaqController;
 use App\Http\Controllers\Api\Web\FixedAssetController;
 use App\Http\Controllers\Api\Web\InventoryController as WebInventoryController;
 use App\Http\Controllers\Api\Web\JournalController;
@@ -192,4 +193,9 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::get('/settings/users', [SettingController::class, 'users']);
     Route::put('/settings/users/{id}', [SettingController::class, 'updateUser']);
     Route::delete('/settings/users/{id}', [SettingController::class, 'deleteUser']);
+
+    Route::get('/faqs', [FaqController::class, 'index']);
+    Route::post('/faqs', [FaqController::class, 'store']);
+    Route::put('/faqs/{id}', [FaqController::class, 'update']);
+    Route::delete('/faqs/{id}', [FaqController::class, 'destroy']);
 });
