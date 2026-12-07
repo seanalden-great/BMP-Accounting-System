@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\Mobile\ProfileController;
 use App\Http\Controllers\Api\Mobile\RolePermissionController;
 use App\Http\Controllers\Api\Web\AccountController;
 use App\Http\Controllers\Api\Web\ApprovalController as WebApprovalController;
+use App\Http\Controllers\Api\Web\ContactController;
 use App\Http\Controllers\Api\Web\DashboardController as WebDashboardController;
 use App\Http\Controllers\Api\Web\ExpenseController;
 use App\Http\Controllers\Api\Web\FixedAssetController;
@@ -161,4 +162,10 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/accounts', [AccountController::class, 'store']);
     Route::put('/accounts/{code}', [AccountController::class, 'update']);
     Route::delete('/accounts/{code}', [AccountController::class, 'destroy']);
+
+    Route::get('/contacts/export', [ContactController::class, 'export']);
+    Route::get('/contacts', [ContactController::class, 'index']);
+    Route::post('/contacts', [ContactController::class, 'store']);
+    Route::put('/contacts/{id}', [ContactController::class, 'update']);
+    Route::delete('/contacts/{id}', [ContactController::class, 'destroy']);
 });
