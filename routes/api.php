@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\Mobile\RolePermissionController;
 use App\Http\Controllers\Api\Web\ApprovalController as WebApprovalController;
 use App\Http\Controllers\Api\Web\DashboardController as WebDashboardController;
 use App\Http\Controllers\Api\Web\ExpenseController;
+use App\Http\Controllers\Api\Web\InventoryController as WebInventoryController;
 use App\Http\Controllers\Api\Web\PurchaseController;
 use App\Http\Controllers\Api\Web\SaleController;
 use App\Http\Controllers\Api\Web\WarehouseController;
@@ -118,20 +119,20 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::get('/products/{id}/export-ledger', [ProductController::class, 'exportLedger']);
 
     // Inventori
-    Route::get('/inventory/dashboard', [InventoryController::class, 'dashboard']);
-    Route::get('/inventory/current-stock', [InventoryController::class, 'getCurrentStock']);
-    Route::get('/inventory/stock-in', [InventoryController::class, 'stockInIndex']);
-    Route::post('/inventory/stock-in', [InventoryController::class, 'stockIn']);
-    Route::get('/inventory/stock-out', [InventoryController::class, 'stockOutIndex']);
-    Route::post('/inventory/stock-out', [InventoryController::class, 'stockOut']);
-    Route::get('/inventory/report', [InventoryController::class, 'report']);
-    Route::get('/inventory/report/export', [InventoryController::class, 'exportReport']);
-    Route::post('/inventory/adjust', [InventoryController::class, 'adjustStock']);
-    Route::post('/inventory/transfer', [InventoryController::class, 'transferStock']);
-    Route::post('/inventory/{id}/approve', [InventoryController::class, 'approveAdjustment']);
-    Route::get('/inventory', [InventoryController::class, 'index']);
-    Route::put('/inventory/{id}', [InventoryController::class, 'update']);
-    Route::delete('/inventory/{id}', [InventoryController::class, 'destroy']);
+    Route::get('/inventory/dashboard', [WebInventoryController::class, 'dashboard']);
+    Route::get('/inventory/current-stock', [WebInventoryController::class, 'getCurrentStock']);
+    Route::get('/inventory/stock-in', [WebInventoryController::class, 'stockInIndex']);
+    Route::post('/inventory/stock-in', [WebInventoryController::class, 'stockIn']);
+    Route::get('/inventory/stock-out', [WebInventoryController::class, 'stockOutIndex']);
+    Route::post('/inventory/stock-out', [WebInventoryController::class, 'stockOut']);
+    Route::get('/inventory/report', [WebInventoryController::class, 'report']);
+    Route::get('/inventory/report/export', [WebInventoryController::class, 'exportReport']);
+    Route::post('/inventory/adjust', [WebInventoryController::class, 'adjustStock']);
+    Route::post('/inventory/transfer', [WebInventoryController::class, 'transferStock']);
+    Route::post('/inventory/{id}/approve', [WebInventoryController::class, 'approveAdjustment']);
+    Route::get('/inventory', [WebInventoryController::class, 'index']);
+    Route::put('/inventory/{id}', [WebInventoryController::class, 'update']);
+    Route::delete('/inventory/{id}', [WebInventoryController::class, 'destroy']);
 
     // Gudang (Warehouses)
     Route::get('/warehouses', [WarehouseController::class, 'index']);
