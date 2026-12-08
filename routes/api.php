@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\Mobile\RolePermissionController;
 use App\Http\Controllers\Api\Web\AccountController;
 use App\Http\Controllers\Api\Web\ApprovalController as WebApprovalController;
 use App\Http\Controllers\Api\Web\AuditLogController;
+use App\Http\Controllers\Api\Web\CategoryController;
 use App\Http\Controllers\Api\Web\ContactController;
 use App\Http\Controllers\Api\Web\DashboardController as WebDashboardController;
 use App\Http\Controllers\Api\Web\ExpenseController;
@@ -205,4 +206,9 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
 
     Route::get('/global-notifications', [WebDashboardController::class, 'globalNotifications']);
     Route::get('/calendar/feed.ics', [WebDashboardController::class, 'calendarFeed']);
+
+    Route::get('/categories', [CategoryController::class, 'index']);
+    Route::post('/categories', [CategoryController::class, 'store']);
+    Route::put('/categories/{id}', [CategoryController::class, 'update']);
+    Route::delete('/categories/{id}', [CategoryController::class, 'destroy']);
 });
