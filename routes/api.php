@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\Mobile\RolePermissionController;
 use App\Http\Controllers\Api\Web\AccountController;
 use App\Http\Controllers\Api\Web\ApprovalController as WebApprovalController;
 use App\Http\Controllers\Api\Web\AuditLogController;
+use App\Http\Controllers\Api\Web\AuthController as WebAuthController;
 use App\Http\Controllers\Api\Web\CategoryController;
 use App\Http\Controllers\Api\Web\ContactController;
 use App\Http\Controllers\Api\Web\DashboardController as WebDashboardController;
@@ -70,13 +71,13 @@ Route::middleware('auth:sanctum')->group(function () {
 
 Route::prefix('web')->group(function () {
     // Public Auth Routes
-    Route::post('/auth/login', [AuthController::class, 'login']);
-    Route::post('/auth/register', [AuthController::class, 'register']);
+    Route::post('/auth/login', [WebAuthController::class, 'login']);
+    Route::post('/auth/register', [WebAuthController::class, 'register']);
 
     // Protected Routes (Wajib Bearer Token Sanctum)
     Route::middleware('auth:sanctum')->group(function () {
-        Route::get('/auth/me', [AuthController::class, 'me']);
-        Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::get('/auth/me', [WebAuthController::class, 'me']);
+        Route::post('/auth/logout', [WebAuthController::class, 'logout']);
         Route::get('/dashboard', [WebDashboardController::class, 'index']);
     });
 });
