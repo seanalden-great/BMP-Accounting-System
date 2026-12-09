@@ -312,6 +312,7 @@ class SettingController extends Controller
         }
         if ($clearRoles) {
             Cache::forget(self::CACHE_ROLES_KEY);
+            Cache::forget(AuthController::ROLE_PERM_CACHE_KEY);
         }
     }
 
