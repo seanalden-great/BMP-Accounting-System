@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\Web\FixedAssetController;
 use App\Http\Controllers\Api\Web\InventoryController as WebInventoryController;
 use App\Http\Controllers\Api\Web\JournalController;
 use App\Http\Controllers\Api\Web\PayrollController;
+use App\Http\Controllers\Api\Web\ProductController as WebProductController;
 use App\Http\Controllers\Api\Web\ProfileController as WebProfileController;
 use App\Http\Controllers\Api\Web\PurchaseController;
 use App\Http\Controllers\Api\Web\ReportController;
@@ -122,13 +123,13 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy']);
     Route::get('/expenses/export-kbd', [ExpenseController::class, 'exportKbd']);
 
-    Route::get('/products/export', [ProductController::class, 'export']);
-    Route::get('/products', [ProductController::class, 'index']);
-    Route::post('/products', [ProductController::class, 'store']);
-    Route::get('/products/{id}', [ProductController::class, 'show']);
-    Route::put('/products/{id}', [ProductController::class, 'update']);
-    Route::delete('/products/{id}', [ProductController::class, 'destroy']);
-    Route::get('/products/{id}/export-ledger', [ProductController::class, 'exportLedger']);
+    Route::get('/products/export', [WebProductController::class, 'export']);
+    Route::get('/products', [WebProductController::class, 'index']);
+    Route::post('/products', [WebProductController::class, 'store']);
+    Route::get('/products/{id}', [WebProductController::class, 'show']);
+    Route::put('/products/{id}', [WebProductController::class, 'update']);
+    Route::delete('/products/{id}', [WebProductController::class, 'destroy']);
+    Route::get('/products/{id}/export-ledger', [WebProductController::class, 'exportLedger']);
 
     // Inventori
     Route::get('/inventory/dashboard', [WebInventoryController::class, 'dashboard']);
