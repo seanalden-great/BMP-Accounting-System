@@ -56,6 +56,8 @@ class Sale extends Model
         'payment_account_code',
         'total_tax',
         'total_discount',
+        'payment_status',
+        'delivery_status'
     ];
 
     public function contact()
@@ -81,5 +83,10 @@ class Sale extends Model
     public function getRemainingBalanceAttribute(): float
     {
         return max(0, (float) $this->total - (float) $this->paid_amount);
+    }
+
+    public function deliveryItems()
+    {
+        return $this->hasMany(SaleDeliveryItem::class, 'sale_id');
     }
 }

@@ -16,7 +16,8 @@ class SaleItem extends Model
         'discount',
         'sub_total',
         'tax_rate',
-        'tax_amount'
+        'tax_amount',
+        'delivered_qty'
     ];
 
     public function sale()

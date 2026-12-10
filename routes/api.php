@@ -92,6 +92,8 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/sales', [SaleController::class, 'store']);
     Route::get('/sales/overview', [SaleController::class, 'overview']);
     Route::get('/sales/deliveries', [SaleController::class, 'showDeliveries']);
+    Route::post('/sales/deliveries', [SaleController::class, 'deliver']); // Buat SJ baru (Partial + Multi-Invoice)
+    Route::post('/sales/deliveries/{id}/return', [SaleController::class, 'returnDelivery']); // Retur per SJ
     Route::get('/sales/invoices', [SaleController::class, 'showInvoices']);
     Route::get('/sales/aging', [SaleController::class, 'receivableAging']);
     Route::get('/sales/efaktur', [SaleController::class, 'exportEfaktur']);
