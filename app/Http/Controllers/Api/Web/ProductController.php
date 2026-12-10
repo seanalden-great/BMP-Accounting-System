@@ -1048,6 +1048,152 @@ class ProductController extends Controller
     }
 
     // GET /api/web/products/{id}/export-ledger?format=csv|json
+    // public function exportLedger(Request $request, int $id)
+    // {
+    //     $product = Product::findOrFail($id);
+    //     $format  = $request->query('format', 'json');
+
+    //     $purchases = DB::table('purchase_items')
+    //         ->leftJoin('purchases', 'purchase_items.purchase_id', '=', 'purchases.id')
+    //         ->leftJoin('contacts', 'purchases.contact_id', '=', 'contacts.id')
+    //         ->where('purchase_items.product_sku', $product->sku)
+    //         ->get([
+    //             'purchase_items.quantity',
+    //             'purchase_items.price',
+    //             'purchases.created_at',
+    //             'purchases.date as doc_date',
+    //             'purchases.reference_no',
+    //             'contacts.name as contact_name',
+    //         ])
+    //         ->map(function ($item) {
+    //             $dt = Carbon::parse($item->doc_date ?? $item->created_at)->startOfDay();
+    //             return [
+    //                 'sort_date' => $dt->timestamp,
+    //                 'date'      => $dt->format('Y-m-d'),
+    //                 'type'      => 'Barang Masuk (PO)',
+    //                 'ref'       => $item->reference_no ?? '-',
+    //                 'contact'   => $item->contact_name ?? '-',
+    //                 'qty_in'    => (int) $item->quantity,
+    //                 'qty_out'   => 0,
+    //                 'price'     => (float) $item->price,
+    //             ];
+    //         });
+
+    //     $sales = DB::table('sale_items')
+    //         ->leftJoin('sales', 'sale_items.sale_id', '=', 'sales.id')
+    //         ->leftJoin('contacts', 'sales.contact_id', '=', 'contacts.id')
+    //         ->where('sale_items.product_sku', $product->sku)
+    //         ->get([
+    //             'sale_items.quantity',
+    //             'sale_items.price',
+    //             'sales.created_at',
+    //             'sales.date as doc_date',
+    //             'sales.reference_no',
+    //             'contacts.name as contact_name',
+    //         ])
+    //         ->map(function ($item) {
+    //             $dt = Carbon::parse($item->doc_date ?? $item->created_at)->startOfDay();
+    //             return [
+    //                 'sort_date' => $dt->timestamp,
+    //                 'date'      => $dt->format('Y-m-d'),
+    //                 'type'      => 'Barang Keluar (SO)',
+    //                 'ref'       => $item->reference_no ?? '-',
+    //                 'contact'   => $item->contact_name ?? '-',
+    //                 'qty_in'    => 0,
+    //                 'qty_out'   => (int) $item->quantity,
+    //                 'price'     => (float) $item->price,
+    //             ];
+    //         });
+
+    //     $adjustments = DB::table('stock_adjustments')
+    //         ->leftJoin('warehouses', 'stock_adjustments.warehouse_id', '=', 'warehouses.id')
+    //         ->where('stock_adjustments.product_sku', $product->sku)
+    //         ->get([
+    //             'stock_adjustments.id',
+    //             'stock_adjustments.date',
+    //             'stock_adjustments.type',
+    //             'stock_adjustments.quantity',
+    //             'stock_adjustments.created_at',
+    //             'warehouses.name as warehouse_name',
+    //         ])
+    //         ->map(function ($item) {
+    //             $isAdd = $item->type === 'Penambahan';
+    //             $dt    = Carbon::parse($item->date ?? $item->created_at)->startOfDay();
+    //             return [
+    //                 'sort_date' => $dt->timestamp,
+    //                 'date'      => $dt->format('Y-m-d'),
+    //                 'type'      => 'Stock Opname',
+    //                 'ref'       => 'ADJ-' . str_pad((string) $item->id, 4, '0', STR_PAD_LEFT),
+    //                 'contact'   => $item->warehouse_name ?? 'Gudang',
+    //                 'qty_in'    => $isAdd ? (int) $item->quantity : 0,
+    //                 'qty_out'   => !$isAdd ? (int) $item->quantity : 0,
+    //                 'price'     => 0.0,
+    //             ];
+    //         });
+
+    //     $movements = collect()->merge($purchases)->merge($sales)->merge($adjustments)->sortBy('sort_date')->values();
+
+    //     $runningBalance = 0;
+    //     $history        = [];
+    //     foreach ($movements as $m) {
+    //         $runningBalance += $m['qty_in'] - $m['qty_out'];
+    //         $m['balance']    = $runningBalance;
+    //         unset($m['sort_date']);
+    //         $history[] = $m;
+    //     }
+
+    //     $reportTitle = 'KARTU STOK (BIN CARD) - ' . strtoupper($product->name);
+    //     Carbon::setLocale('id');
+    //     $dateExport = Carbon::now()->translatedFormat('d F Y H:i');
+
+    //     if ($format === 'csv') {
+    //         $headers = [
+    //             'Content-type'        => 'text/csv',
+    //             'Content-Disposition' => "attachment; filename=Kartu_Stok_{$product->sku}.csv",
+    //             'Pragma'              => 'no-cache',
+    //             'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
+    //             'Expires'             => '0',
+    //         ];
+
+    //         $callback = function () use ($product, $history, $reportTitle, $dateExport) {
+    //             $file = fopen('php://output', 'w');
+    //             fputcsv($file, ['PT. BERLIAN MANDIRI PERKASA']);
+    //             fputcsv($file, [$reportTitle]);
+    //             fputcsv($file, ['SKU: ' . $product->sku, 'Kategori: ' . ($product->category ?? '-')]);
+    //             fputcsv($file, ['Diekspor pada: ' . $dateExport]);
+    //             fputcsv($file, []);
+    //             fputcsv($file, ['Tanggal', 'No. Referensi', 'Keterangan', 'Kontak / Gudang', 'Masuk (Qty)', 'Keluar (Qty)', 'Saldo Sisa', 'Harga Ref (Rp)']);
+
+    //             foreach ($history as $row) {
+    //                 fputcsv($file, [
+    //                     Carbon::parse($row['date'])->format('d/m/Y'),
+    //                     $row['ref'],
+    //                     $row['type'],
+    //                     $row['contact'],
+    //                     $row['qty_in'],
+    //                     $row['qty_out'],
+    //                     $row['balance'],
+    //                     $row['price'],
+    //                 ]);
+    //             }
+    //             fclose($file);
+    //         };
+
+    //         return response()->stream($callback, 200, $headers);
+    //     }
+
+    //     return response()->json([
+    //         'status' => 'success',
+    //         'data'   => [
+    //             'product'     => $product,
+    //             'history'     => $history,
+    //             'reportTitle' => $reportTitle,
+    //             'dateExport'  => $dateExport,
+    //         ],
+    //     ]);
+    // }
+
+    // GET /api/web/products/{id}/export-ledger
     public function exportLedger(Request $request, int $id)
     {
         $product = Product::findOrFail($id);
@@ -1057,116 +1203,137 @@ class ProductController extends Controller
             ->leftJoin('purchases', 'purchase_items.purchase_id', '=', 'purchases.id')
             ->leftJoin('contacts', 'purchases.contact_id', '=', 'contacts.id')
             ->where('purchase_items.product_sku', $product->sku)
-            ->get([
+            ->select(
+                'purchase_items.id as sort_id',
                 'purchase_items.quantity',
                 'purchase_items.price',
-                'purchases.created_at',
+                'purchases.id as doc_id',
                 'purchases.date as doc_date',
                 'purchases.reference_no',
-                'contacts.name as contact_name',
-            ])
-            ->map(function ($item) {
-                $dt = Carbon::parse($item->doc_date ?? $item->created_at)->startOfDay();
-                return [
-                    'sort_date' => $dt->timestamp,
-                    'date'      => $dt->format('Y-m-d'),
-                    'type'      => 'Barang Masuk (PO)',
-                    'ref'       => $item->reference_no ?? '-',
-                    'contact'   => $item->contact_name ?? '-',
-                    'qty_in'    => (int) $item->quantity,
-                    'qty_out'   => 0,
-                    'price'     => (float) $item->price,
-                ];
-            });
+                'contacts.name as contact_name'
+            )
+            ->get();
 
         $sales = DB::table('sale_items')
             ->leftJoin('sales', 'sale_items.sale_id', '=', 'sales.id')
             ->leftJoin('contacts', 'sales.contact_id', '=', 'contacts.id')
             ->where('sale_items.product_sku', $product->sku)
-            ->get([
+            ->select(
+                'sale_items.id as sort_id',
                 'sale_items.quantity',
                 'sale_items.price',
-                'sales.created_at',
+                'sales.id as doc_id',
                 'sales.date as doc_date',
                 'sales.reference_no',
-                'contacts.name as contact_name',
-            ])
-            ->map(function ($item) {
-                $dt = Carbon::parse($item->doc_date ?? $item->created_at)->startOfDay();
-                return [
-                    'sort_date' => $dt->timestamp,
-                    'date'      => $dt->format('Y-m-d'),
-                    'type'      => 'Barang Keluar (SO)',
-                    'ref'       => $item->reference_no ?? '-',
-                    'contact'   => $item->contact_name ?? '-',
-                    'qty_in'    => 0,
-                    'qty_out'   => (int) $item->quantity,
-                    'price'     => (float) $item->price,
-                ];
-            });
+                'contacts.name as contact_name'
+            )
+            ->get();
 
         $adjustments = DB::table('stock_adjustments')
             ->leftJoin('warehouses', 'stock_adjustments.warehouse_id', '=', 'warehouses.id')
             ->where('stock_adjustments.product_sku', $product->sku)
-            ->get([
-                'stock_adjustments.id',
-                'stock_adjustments.date',
+            ->select(
+                'stock_adjustments.id as sort_id',
+                'stock_adjustments.date as doc_date',
                 'stock_adjustments.type',
                 'stock_adjustments.quantity',
-                'stock_adjustments.created_at',
-                'warehouses.name as warehouse_name',
-            ])
-            ->map(function ($item) {
-                $isAdd = $item->type === 'Penambahan';
-                $dt    = Carbon::parse($item->date ?? $item->created_at)->startOfDay();
-                return [
-                    'sort_date' => $dt->timestamp,
-                    'date'      => $dt->format('Y-m-d'),
-                    'type'      => 'Stock Opname',
-                    'ref'       => 'ADJ-' . str_pad((string) $item->id, 4, '0', STR_PAD_LEFT),
-                    'contact'   => $item->warehouse_name ?? 'Gudang',
-                    'qty_in'    => $isAdd ? (int) $item->quantity : 0,
-                    'qty_out'   => !$isAdd ? (int) $item->quantity : 0,
-                    'price'     => 0.0,
-                ];
-            });
+                'stock_adjustments.reason',
+                'warehouses.name as warehouse_name'
+            )
+            ->get();
 
-        $movements = collect()->merge($purchases)->merge($sales)->merge($adjustments)->sortBy('sort_date')->values();
+        $rawHistory = [];
 
-        $runningBalance = 0;
-        $history        = [];
-        foreach ($movements as $m) {
-            $runningBalance += $m['qty_in'] - $m['qty_out'];
-            $m['balance']    = $runningBalance;
-            unset($m['sort_date']);
-            $history[] = $m;
+        foreach ($purchases as $p) {
+            $rawHistory[] = [
+                'date'     => $p->doc_date ?: Carbon::now()->toDateString(),
+                'order'    => 1,
+                'sort_id'  => (int) $p->sort_id,
+                'type'     => 'Barang Masuk (PO)',
+                'ref'      => $p->reference_no ?: ('PO #' . $p->doc_id),
+                'contact'  => $p->contact_name ?: 'Supplier',
+                'qty_in'   => (int) $p->quantity,
+                'qty_out'  => 0,
+                'price'    => (float) $p->price,
+            ];
         }
 
-        $reportTitle = 'KARTU STOK (BIN CARD) - ' . strtoupper($product->name);
-        Carbon::setLocale('id');
-        $dateExport = Carbon::now()->translatedFormat('d F Y H:i');
+        foreach ($sales as $s) {
+            $rawHistory[] = [
+                'date'     => $s->doc_date ?: Carbon::now()->toDateString(),
+                'order'    => 2,
+                'sort_id'  => (int) $s->sort_id,
+                'type'     => 'Barang Keluar (SO)',
+                'ref'      => $s->reference_no ?: ('SO #' . $s->doc_id),
+                'contact'  => $s->contact_name ?: 'Customer',
+                'qty_in'   => 0,
+                'qty_out'  => (int) $s->quantity,
+                'price'    => (float) $s->price,
+            ];
+        }
+
+        foreach ($adjustments as $a) {
+            $isAdd = $a->type === 'Penambahan';
+            $wh    = $a->warehouse_name ?: 'Gudang';
+            $note  = $a->reason ? "{$wh} - {$a->reason}" : $wh;
+
+            $rawHistory[] = [
+                'date'     => $a->doc_date ?: Carbon::now()->toDateString(),
+                'order'    => 3,
+                'sort_id'  => (int) $a->sort_id,
+                'type'     => "Stock Opname ({$a->type})",
+                'ref'      => 'ADJ #' . $a->sort_id,
+                'contact'  => $note,
+                'qty_in'   => $isAdd ? (int) $a->quantity : 0,
+                'qty_out'  => $isAdd ? 0 : (int) $a->quantity,
+                'price'    => 0,
+            ];
+        }
+
+        // Urutkan kronologis berdasarkan tanggal -> jenis -> id (tanpa created_at)
+        usort($rawHistory, function (array $a, array $b) {
+            $dateCmp = strcmp((string) $a['date'], (string) $b['date']);
+            if ($dateCmp !== 0) {
+                return $dateCmp;
+            }
+            if ($a['order'] !== $b['order']) {
+                return $a['order'] <=> $b['order'];
+            }
+            return $a['sort_id'] <=> $b['sort_id'];
+        });
+
+        // Hitung saldo berjalan
+        $runningBalance = 0;
+        $history        = [];
+        foreach ($rawHistory as $row) {
+            $runningBalance += ($row['qty_in'] - $row['qty_out']);
+            $history[] = [
+                'date'    => $row['date'],
+                'type'    => $row['type'],
+                'ref'     => $row['ref'],
+                'contact' => $row['contact'],
+                'qty_in'  => $row['qty_in'],
+                'qty_out' => $row['qty_out'],
+                'balance' => $runningBalance,
+                'price'   => $row['price'],
+            ];
+        }
 
         if ($format === 'csv') {
             $headers = [
-                'Content-type'        => 'text/csv',
+                'Content-Type'        => 'text/csv; charset=UTF-8',
                 'Content-Disposition' => "attachment; filename=Kartu_Stok_{$product->sku}.csv",
                 'Pragma'              => 'no-cache',
                 'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
                 'Expires'             => '0',
             ];
 
-            $callback = function () use ($product, $history, $reportTitle, $dateExport) {
+            $callback = function () use ($history) {
                 $file = fopen('php://output', 'w');
-                fputcsv($file, ['PT. BERLIAN MANDIRI PERKASA']);
-                fputcsv($file, [$reportTitle]);
-                fputcsv($file, ['SKU: ' . $product->sku, 'Kategori: ' . ($product->category ?? '-')]);
-                fputcsv($file, ['Diekspor pada: ' . $dateExport]);
-                fputcsv($file, []);
-                fputcsv($file, ['Tanggal', 'No. Referensi', 'Keterangan', 'Kontak / Gudang', 'Masuk (Qty)', 'Keluar (Qty)', 'Saldo Sisa', 'Harga Ref (Rp)']);
-
+                fputcsv($file, ['Tanggal', 'No. Dokumen', 'Jenis Mutasi', 'Keterangan / Relasi', 'Masuk', 'Keluar', 'Saldo Sisa', 'Harga Satuan']);
                 foreach ($history as $row) {
                     fputcsv($file, [
-                        Carbon::parse($row['date'])->format('d/m/Y'),
+                        $row['date'],
                         $row['ref'],
                         $row['type'],
                         $row['contact'],
@@ -1186,9 +1353,9 @@ class ProductController extends Controller
             'status' => 'success',
             'data'   => [
                 'product'     => $product,
+                'reportTitle' => 'KARTU STOK (BIN CARD)',
+                'dateExport'  => Carbon::now()->format('d/m/Y H:i'),
                 'history'     => $history,
-                'reportTitle' => $reportTitle,
-                'dateExport'  => $dateExport,
             ],
         ]);
     }
