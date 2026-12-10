@@ -1060,7 +1060,7 @@ class ProductController extends Controller
             ->get([
                 'purchase_items.quantity',
                 'purchase_items.price',
-                'purchase_items.created_at',
+                'purchases.created_at',
                 'purchases.date as doc_date',
                 'purchases.reference_no',
                 'contacts.name as contact_name',
@@ -1086,7 +1086,7 @@ class ProductController extends Controller
             ->get([
                 'sale_items.quantity',
                 'sale_items.price',
-                'sale_items.created_at',
+                'sales.created_at',
                 'sales.date as doc_date',
                 'sales.reference_no',
                 'contacts.name as contact_name',
