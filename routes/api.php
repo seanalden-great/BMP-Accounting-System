@@ -158,6 +158,7 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::get('/fixed-assets/export', [FixedAssetController::class, 'export']);
     Route::get('/fixed-assets', [FixedAssetController::class, 'index']);
     Route::post('/fixed-assets', [FixedAssetController::class, 'store']);
+    Route::post('/fixed-assets/depreciate-all', [FixedAssetController::class, 'depreciateAll']);
     Route::post('/fixed-assets/{id}/depreciate', [FixedAssetController::class, 'depreciate']);
 
     Route::get('/journals/export', [JournalController::class, 'export']);
@@ -167,6 +168,7 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/journals/reconciliation/adjust', [JournalController::class, 'reconciliationAdjust']);
     Route::get('/journals', [JournalController::class, 'index']);
     Route::post('/journals', [JournalController::class, 'store']);
+    Route::get('/journals/memorial', [JournalController::class, 'memorialIndex']);
 
     Route::get('/accounts/export', [AccountController::class, 'export']);
     Route::get('/accounts', [AccountController::class, 'index']);
