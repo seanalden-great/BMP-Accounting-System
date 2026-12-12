@@ -28,6 +28,7 @@ use App\Http\Controllers\Api\Web\ReportController;
 use App\Http\Controllers\Api\Web\SaleController;
 use App\Http\Controllers\Api\Web\SettingController;
 use App\Http\Controllers\Api\Web\WarehouseController;
+use App\Http\Controllers\Api\Mobile\SaleController as MobileSaleController;
 
 // Rute Publik (Otentikasi)
 Route::post('/login', [AuthController::class, 'login']);
@@ -217,4 +218,24 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/categories', [CategoryController::class, 'store']);
     Route::put('/categories/{id}', [CategoryController::class, 'update']);
     Route::delete('/categories/{id}', [CategoryController::class, 'destroy']);
+});
+
+Route::middleware('auth:sanctum')->prefix('mobile')->group(function () {
+    // Route statis WAJIB di atas route parameter {id}
+    Route::get('/sales', [MobileSaleController::class, 'index']);
+    Route::post('/sales', [MobileSaleController::class, 'store']);
+    Route::get('/sales/overview', [MobileSaleController::class, 'overview']);
+    Route::get('/sales/invoices', [MobileSaleController::class, 'showInvoices']);
+    Route::get('/sales/deliveries', [MobileSaleController::class, 'showDeliveries']);
+    Route::post('/sales/deliveries', [MobileSaleController::class, 'deliver']);
+    Route::post('/sales/deliveries/{id}/return', [MobileSaleController::class, 'returnDelivery']);
+    Route::get('/sales/aging', [MobileSaleController::class, 'receivableAging']);
+
+    // Route berparameter {id}
+    Route::get('/sales/{id}', [MobileSaleController::class, 'show']);
+    Route::post('/sales/{id}/convert', [MobileSaleController::class, 'convertToSo']);
+    Route::post('/sales/{id}/approve', [MobileSaleController::class, 'approve']);
+    Route::post('/sales/{id}/reject', [MobileSaleController::class, 'reject']);
+    Route::post('/sales/{id}/invoice', [MobileSaleController::class, 'invoice']);
+    Route::post('/sales/{id}/return', [MobileSaleController::class, 'processReturn']);
 });
