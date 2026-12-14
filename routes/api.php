@@ -40,10 +40,23 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
     // Modul Inventori
-    Route::get('/inventory/master-data', [InventoryController::class, 'getMasterData']);
-    Route::get('/inventory/history', [InventoryController::class, 'getHistory']);
+    Route::get('/inventory', [InventoryController::class, 'index']);
+    Route::get('/inventory/dashboard', [InventoryController::class, 'dashboard']);
+    Route::get('/inventory/current-stock', [InventoryController::class, 'getCurrentStock']);
+    Route::get('/inventory/stock-in', [InventoryController::class, 'stockInIndex']);
+    Route::post('/inventory/stock-in', [InventoryController::class, 'stockIn']);
+    Route::get('/inventory/stock-out', [InventoryController::class, 'stockOutIndex']);
+    Route::post('/inventory/stock-out', [InventoryController::class, 'stockOut']);
+    Route::get('/inventory/report', [InventoryController::class, 'report']);
+    Route::get('/inventory/report/export', [InventoryController::class, 'exportReport']);
     Route::post('/inventory/adjust', [InventoryController::class, 'adjustStock']);
     Route::post('/inventory/transfer', [InventoryController::class, 'transferStock']);
+    Route::post('/inventory/{id}/approve', [InventoryController::class, 'approveAdjustment']);
+
+    Route::get('/inventory/master-data', [InventoryController::class, 'getMasterData']);
+    Route::get('/inventory/history', [InventoryController::class, 'getHistory']);
+    // Route::post('/inventory/adjust', [InventoryController::class, 'adjustStock']);
+    // Route::post('/inventory/transfer', [InventoryController::class, 'transferStock']);
 
     // Modul Dashboard Eksekutif
     Route::get('/dashboard', [DashboardController::class, 'index']);
