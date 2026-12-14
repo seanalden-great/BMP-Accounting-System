@@ -28,8 +28,8 @@ use App\Http\Controllers\Api\Web\ReportController;
 use App\Http\Controllers\Api\Web\SaleController;
 use App\Http\Controllers\Api\Web\SettingController;
 use App\Http\Controllers\Api\Web\WarehouseController;
-use App\Http\Controllers\Api\Mobile\SaleController as MobileSaleController;
-use App\Http\Controllers\Api\Mobile\PurchaseController as MobilePurchaseController;
+use App\Http\Controllers\Api\Mobile\MobileSaleController;
+use App\Http\Controllers\Api\Mobile\MobilePurchaseController;
 
 // Rute Publik (Otentikasi)
 Route::post('/login', [AuthController::class, 'login']);
