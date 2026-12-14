@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\Web\SaleController;
 use App\Http\Controllers\Api\Web\SettingController;
 use App\Http\Controllers\Api\Web\WarehouseController;
 use App\Http\Controllers\Api\Mobile\SaleController as MobileSaleController;
+use App\Http\Controllers\Api\Mobile\PurchaseController as MobilePurchaseController;
 
 // Rute Publik (Otentikasi)
 Route::post('/login', [AuthController::class, 'login']);
@@ -238,4 +239,23 @@ Route::middleware('auth:sanctum')->prefix('mobile')->group(function () {
     Route::post('/sales/{id}/reject', [MobileSaleController::class, 'reject']);
     Route::post('/sales/{id}/invoice', [MobileSaleController::class, 'invoice']);
     Route::post('/sales/{id}/return', [MobileSaleController::class, 'processReturn']);
+});
+
+Route::middleware('auth:sanctum')->prefix('mobile')->group(function () {
+    // Route statis WAJIB ditempatkan di atas route berparameter {id}
+    Route::get('/purchases', [MobilePurchaseController::class, 'index']);
+    Route::post('/purchases', [MobilePurchaseController::class, 'store']);
+    Route::get('/purchases/overview', [MobilePurchaseController::class, 'overview']);
+    Route::get('/purchases/deliveries', [MobilePurchaseController::class, 'showDeliveries']);
+    Route::get('/purchases/bills', [MobilePurchaseController::class, 'showBills']);
+    Route::get('/purchases/aging', [MobilePurchaseController::class, 'payableAging']);
+
+    // Route berparameter {id}
+    Route::get('/purchases/{id}', [MobilePurchaseController::class, 'show']);
+    Route::post('/purchases/{id}/convert', [MobilePurchaseController::class, 'convertToPo']);
+    Route::post('/purchases/{id}/approve', [MobilePurchaseController::class, 'approve']);
+    Route::post('/purchases/{id}/reject', [MobilePurchaseController::class, 'reject']);
+    Route::post('/purchases/{id}/receive', [MobilePurchaseController::class, 'receive']);
+    Route::post('/purchases/{id}/bill', [MobilePurchaseController::class, 'bill']);
+    Route::post('/purchases/{id}/return', [MobilePurchaseController::class, 'processReturn']);
 });
