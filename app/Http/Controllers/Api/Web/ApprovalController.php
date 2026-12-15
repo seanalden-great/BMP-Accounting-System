@@ -354,10 +354,10 @@ class ApprovalController extends Controller
     public function approve(Request $request, string $type, int $id): JsonResponse
     {
         $user = $request->user();
-        if (!in_array($user->role, ['Direktur', 'Admin', 'Developer'], true)) {
+        if (!in_array($user->role, ['Direktur', 'Admin', 'Developer', 'HEAD/SPV'], true)) {
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Akses Ditolak! Hanya Direktur, Admin, atau Developer yang berhak menyetujui dokumen ini.',
+                'message' => 'Akses Ditolak! Hanya Direktur, Admin, atau HEAD/SPV yang berhak menyetujui dokumen ini.',
             ], 403);
         }
 
@@ -398,10 +398,10 @@ class ApprovalController extends Controller
     public function reject(Request $request, string $type, int $id): JsonResponse
     {
         $user = $request->user();
-        if (!in_array($user->role, ['Direktur', 'Admin', 'Developer'], true)) {
+        if (!in_array($user->role, ['Direktur', 'Admin', 'Developer', 'HEAD/SPV'], true)) {
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Akses Ditolak! Hanya Direktur, Admin, atau Developer yang berhak menolak dokumen ini.',
+                'message' => 'Akses Ditolak! Hanya Direktur, Admin, atau HEAD/SPV yang berhak menolak dokumen ini.',
             ], 403);
         }
 

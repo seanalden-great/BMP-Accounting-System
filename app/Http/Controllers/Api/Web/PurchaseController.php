@@ -1274,8 +1274,8 @@ class PurchaseController extends Controller
         $purchase = Purchase::findOrFail($id);
         $user     = $request->user();
 
-        if (!in_array($user->role, ['Direktur', 'Admin', 'Developer'], true)) {
-            return response()->json(['status' => 'error', 'message' => 'Akses Ditolak! Hanya Direktur atau Admin yang berhak menyetujui dokumen ini.'], 403);
+        if (!in_array($user->role, ['Direktur', 'Admin', 'HEAD/SPV', 'Developer'], true)) {
+            return response()->json(['status' => 'error', 'message' => 'Akses Ditolak! Hanya Direktur, HEAD/SPV atau Admin yang berhak menyetujui dokumen ini.'], 403);
         }
         if ($purchase->status !== 'Menunggu Persetujuan') {
             return response()->json(['status' => 'error', 'message' => 'Dokumen tidak dalam status Menunggu Persetujuan.'], 422);
@@ -1297,8 +1297,8 @@ class PurchaseController extends Controller
         $purchase = Purchase::findOrFail($id);
         $user     = $request->user();
 
-        if (!in_array($user->role, ['Direktur', 'Admin', 'Developer'], true)) {
-            return response()->json(['status' => 'error', 'message' => 'Akses Ditolak! Hanya Direktur atau Admin yang berhak menolak dokumen.'], 403);
+        if (!in_array($user->role, ['Direktur', 'Admin', 'Developer', 'HEAD/SPV'], true)) {
+            return response()->json(['status' => 'error', 'message' => 'Akses Ditolak! Hanya Direktur, HEAD/SPV atau Admin yang berhak menolak dokumen.'], 403);
         }
 
         $purchase->update([

@@ -3140,8 +3140,8 @@ class SaleController extends Controller
         $sale = Sale::findOrFail($id);
 
         $userRole = auth()->user()->role;
-        if (!in_array($userRole, ['Direktur', 'Admin', 'Developer'])) {
-            return redirect()->back()->with('error', 'Akses Ditolak! Hanya Direktur atau Admin yang berhak menyetujui dokumen ini.');
+        if (!in_array($userRole, ['Direktur', 'Admin', 'Developer', 'HEAD/SPV'])) {
+            return redirect()->back()->with('error', 'Akses Ditolak! Hanya Direktur, Admin, atau HEAD/SPV yang berhak menyetujui dokumen ini.');
         }
 
         if ($sale->status !== 'Menunggu Persetujuan') {
@@ -3161,8 +3161,8 @@ class SaleController extends Controller
         $sale = Sale::findOrFail($id);
 
         $userRole = auth()->user()->role;
-        if (!in_array($userRole, ['Direktur', 'Admin'])) {
-            return redirect()->back()->with('error', 'Akses Ditolak! Hanya Direktur atau Admin yang berhak menolak dokumen.');
+        if (!in_array($userRole, ['Direktur', 'Admin', 'Developer', 'HEAD/SPV'])) {
+            return redirect()->back()->with('error', 'Akses Ditolak! Hanya Direktur, Admin, atau HEAD/SPV yang berhak menolak dokumen ini.');
         }
 
         $sale->update([
