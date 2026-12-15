@@ -134,8 +134,15 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/purchases/{id}/return', [PurchaseController::class, 'processReturn']);
     Route::post('/purchases/{id}/convert', [PurchaseController::class, 'convertToPo']);
 
+    // Route::get('/expenses', [ExpenseController::class, 'index']);
+    // Route::post('/expenses', [ExpenseController::class, 'store']);
+    // Route::put('/expenses/{id}', [ExpenseController::class, 'update']);
+    // Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy']);
+    // Route::get('/expenses/export-kbd', [ExpenseController::class, 'exportKbd']);
+
     Route::get('/expenses', [ExpenseController::class, 'index']);
     Route::post('/expenses', [ExpenseController::class, 'store']);
+    Route::post('/expenses/{id}/pay', [ExpenseController::class, 'pay']);
     Route::put('/expenses/{id}', [ExpenseController::class, 'update']);
     Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy']);
     Route::get('/expenses/export-kbd', [ExpenseController::class, 'exportKbd']);

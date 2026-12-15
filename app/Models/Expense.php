@@ -49,6 +49,8 @@ class Expense extends Model
         'contact_id',
         'account_code',
         'payment_code',
+        'status',
+        'paid_at',
         'amount',
         'description'
     ];
