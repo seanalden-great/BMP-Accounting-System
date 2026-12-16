@@ -148,11 +148,21 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     // Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy']);
     // Route::get('/expenses/export-kbd', [ExpenseController::class, 'exportKbd']);
 
+    // Route::get('/expenses', [ExpenseController::class, 'index']);
+    // Route::post('/expenses', [ExpenseController::class, 'store']);
+    // Route::post('/expenses/pay-kbd', [ExpenseController::class, 'payByKbd']);
+    // Route::get('/expenses/export-kbd', [ExpenseController::class, 'exportKbd']);
+    // Route::post('/expenses/{id}/pay', [ExpenseController::class, 'pay']);
+    // Route::put('/expenses/{id}', [ExpenseController::class, 'update']);
+    // Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy']);
+
     Route::get('/expenses', [ExpenseController::class, 'index']);
     Route::post('/expenses', [ExpenseController::class, 'store']);
     Route::post('/expenses/pay-kbd', [ExpenseController::class, 'payByKbd']);
+    Route::post('/expenses/upload-proof-kbd', [ExpenseController::class, 'uploadProofByKbd']);
     Route::get('/expenses/export-kbd', [ExpenseController::class, 'exportKbd']);
     Route::post('/expenses/{id}/pay', [ExpenseController::class, 'pay']);
+    Route::post('/expenses/{id}/upload-proof', [ExpenseController::class, 'uploadProof']);
     Route::put('/expenses/{id}', [ExpenseController::class, 'update']);
     Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy']);
 

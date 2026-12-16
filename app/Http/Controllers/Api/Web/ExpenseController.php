@@ -3084,6 +3084,162 @@ class ExpenseController extends Controller
         }
     }
 
+    // UPLOAD / GANTI BUKTI BAYAR SUSULAN (SATUAN): POST /api/web/expenses/{id}/upload-proof
+    public function uploadProof(Request $request, int $id): JsonResponse
+    {
+        $request->validate([
+            'payment_proof' => 'required|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
+        ]);
+
+        $uploadedPath = null;
+
+        DB::beginTransaction();
+        try {
+            $expense = Expense::lockForUpdate()->findOrFail($id);
+
+            $isPaid = $expense->status === 'Lunas'
+                || (empty($expense->status) && !empty($expense->payment_code));
+
+            if (!$isPaid) {
+                DB::rollBack();
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Biaya ini belum dilunasi. Gunakan tombol Bayar untuk melunasi sekaligus mengunggah bukti.',
+                ], 422);
+            }
+
+            $oldProofPath = $expense->payment_proof;
+            $disk         = $this->resolveDisk();
+
+            $uploadedPath = $disk === 's3'
+                ? $request->file('payment_proof')->storePublicly('expense_payment_proofs', 's3')
+                : $request->file('payment_proof')->store('expense_payment_proofs', 'public');
+
+            $expense->update([
+                'payment_proof' => $uploadedPath,
+            ]);
+
+            // Hapus file bukti lama jika sudah tidak dipakai item biaya lain
+            if (
+                $oldProofPath
+                && $oldProofPath !== $uploadedPath
+                && !Expense::where('payment_proof', $oldProofPath)->exists()
+            ) {
+                try {
+                    Storage::disk($disk)->delete($oldProofPath);
+                } catch (\Throwable $ignore) {
+                }
+            }
+
+            DB::commit();
+            $this->clearRelatedCaches();
+
+            $fresh = $expense->fresh()->load(['contact:id,name', 'account:code,name', 'paymentAccount:code,name']);
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => 'Bukti pembayaran berhasil diunggah!',
+                'data'    => $this->formatExpense($fresh),
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            if ($uploadedPath) {
+                try {
+                    Storage::disk($this->resolveDisk())->delete($uploadedPath);
+                } catch (\Throwable $ignore) {
+                }
+            }
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal mengunggah bukti pembayaran: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    // UPLOAD / GANTI BUKTI BAYAR SUSULAN (PER NO. KBD SEKALIGUS): POST /api/web/expenses/upload-proof-kbd
+    public function uploadProofByKbd(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'kbd_no'        => 'required|string|max:100',
+            'payment_proof' => 'required|file|mimes:jpg,jpeg,png,webp,pdf|max:5120',
+        ]);
+
+        $kbdNo        = trim($validated['kbd_no']);
+        $uploadedPath = null;
+
+        DB::beginTransaction();
+        try {
+            $paidExpenses = Expense::where('kbd_no', $kbdNo)
+                ->where(function ($q) {
+                    $q->where('status', 'Lunas')
+                        ->orWhere(function ($legacy) {
+                            $legacy->whereNull('status')->whereNotNull('payment_code');
+                        });
+                })
+                ->lockForUpdate()
+                ->get();
+
+            if ($paidExpenses->isEmpty()) {
+                DB::rollBack();
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => "Tidak ada item biaya berstatus Lunas pada No. KBD {$kbdNo}.",
+                ], 422);
+            }
+
+            $oldProofPaths = $paidExpenses
+                ->pluck('payment_proof')
+                ->filter()
+                ->unique()
+                ->values();
+
+            $disk = $this->resolveDisk();
+            $uploadedPath = $disk === 's3'
+                ? $request->file('payment_proof')->storePublicly('expense_payment_proofs', 's3')
+                : $request->file('payment_proof')->store('expense_payment_proofs', 'public');
+
+            Expense::whereIn('id', $paidExpenses->pluck('id'))
+                ->update(['payment_proof' => $uploadedPath]);
+
+            // Bersihkan file bukti lama yang sudah tidak direferensikan item mana pun
+            foreach ($oldProofPaths as $oldPath) {
+                if ($oldPath !== $uploadedPath && !Expense::where('payment_proof', $oldPath)->exists()) {
+                    try {
+                        Storage::disk($disk)->delete($oldPath);
+                    } catch (\Throwable $ignore) {
+                    }
+                }
+            }
+
+            DB::commit();
+            $this->clearRelatedCaches();
+
+            $updatedCount = $paidExpenses->count();
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => "Bukti pembayaran untuk KBD {$kbdNo} ({$updatedCount} item Lunas) berhasil diunggah!",
+                'data'    => [
+                    'kbd_no'            => $kbdNo,
+                    'updated_count'     => $updatedCount,
+                    'payment_proof_url' => $this->resolveProofUrl($uploadedPath),
+                ],
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            if ($uploadedPath) {
+                try {
+                    Storage::disk($this->resolveDisk())->delete($uploadedPath);
+                } catch (\Throwable $ignore) {
+                }
+            }
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal mengunggah bukti pembayaran KBD: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
     // PUT /api/web/expenses/{id}
     public function update(Request $request, int $id): JsonResponse
     {
