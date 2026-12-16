@@ -5241,15 +5241,89 @@ class SaleController extends Controller
     // }
 
     // GET /api/web/sales/invoices (Invoice dulu baru SJ: menampilkan semua SO disetujui)
+    // public function showInvoices(Request $request): JsonResponse
+    // {
+    //     $key =$this->cacheKey('invoices_v3');
+
+    //     if ($request->boolean('refresh')) {
+    //         Cache::forget($key);
+    //     }
+
+    //     $payload = Cache::remember($key, now()->addSeconds(60), function () {$cols = [
+    //             'id',
+    //             'date',
+    //             'reference_no',
+    //             'contact_id',
+    //             'due_date',
+    //             'total',
+    //             'total_tax',
+    //             'total_discount',
+    //             'paid_amount',
+    //             'status',
+    //             'payment_status',
+    //             'delivery_status',
+    //             'payment_account_code',
+    //             'notes',
+    //         ];
+
+    //         $relations = [
+    //             'contact:id,name,phone,address',
+    //             'paymentAccount:code,name',
+    //             'items:id,sale_id,product_sku,quantity,delivered_qty,price,discount,tax_rate,tax_amount,sub_total',
+    //             'items.product:sku,name,unit',
+    //             'payments:id,sale_id,date,payment_type,payment_account_code,amount,reference_no,notes',
+    //             'payments.paymentAccount:code,name',
+    //             'deliveryItems:id,sale_id,sale_delivery_id',
+    //             'deliveryItems.delivery:id,sj_number,delivery_date,status',
+    //         ];
+
+    //         $invoices = Sale::with($relations)
+    //             ->whereNotIn('status', ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'])
+    //             ->where('payment_status', 'Lunas')
+    //             ->orderByDesc('due_date')
+    //             ->orderByDesc('id')
+    //             ->get($cols);
+
+    //         $readyDeliveries = Sale::with($relations)
+    //             ->whereNotIn('status', ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'])
+    //             ->where('payment_status', '!=', 'Lunas')
+    //             ->orderBy('due_date', 'asc')
+    //             ->orderBy('id', 'asc')
+    //             ->get($cols);
+
+    //         $banks = Account::where(function ($query) {$query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
+    //         })
+    //             ->where('is_header', false)
+    //             ->orderBy('code', 'asc')
+    //             ->get(['code', 'name']);
+
+    //         $company = CompanySetting::orderBy('id', 'asc')
+    //             ->first(['name', 'address', 'phone', 'email']);
+
+    //         return [
+    //             'invoices'        => $invoices,
+    //             'readyDeliveries' => $readyDeliveries,
+    //             'banks'           => $banks,
+    //             'company'         => $company,
+    //         ];
+    //     });
+
+    //     return response()->json([
+    //         'status' => 'success',
+    //         'data'   => $payload,
+    //     ]);
+    // }
+
     public function showInvoices(Request $request): JsonResponse
     {
-        $key =$this->cacheKey('invoices_v3');
+        $key = $this->cacheKey('invoices_v4');
 
         if ($request->boolean('refresh')) {
             Cache::forget($key);
         }
 
-        $payload = Cache::remember($key, now()->addSeconds(60), function () {$cols = [
+        $payload = Cache::remember($key, now()->addSeconds(60), function () {
+            $cols = [
                 'id',
                 'date',
                 'reference_no',
@@ -5267,7 +5341,7 @@ class SaleController extends Controller
             ];
 
             $relations = [
-                'contact:id,name,phone,address',
+                'contact:id,name,phone,address,tax_id_type,tax_id_number',
                 'paymentAccount:code,name',
                 'items:id,sale_id,product_sku,quantity,delivered_qty,price,discount,tax_rate,tax_amount,sub_total',
                 'items.product:sku,name,unit',
@@ -5291,7 +5365,8 @@ class SaleController extends Controller
                 ->orderBy('id', 'asc')
                 ->get($cols);
 
-            $banks = Account::where(function ($query) {$query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
+            $banks = Account::where(function ($query) {
+                $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
             })
                 ->where('is_header', false)
                 ->orderBy('code', 'asc')
