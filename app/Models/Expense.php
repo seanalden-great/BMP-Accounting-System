@@ -51,6 +51,7 @@ class Expense extends Model
         'payment_code',
         'status',
         'paid_at',
+        'payment_proof',
         'amount',
         'description'
     ];
