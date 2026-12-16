@@ -30,6 +30,7 @@ use App\Http\Controllers\Api\Web\SettingController;
 use App\Http\Controllers\Api\Web\WarehouseController;
 use App\Http\Controllers\Api\Mobile\MobileSaleController;
 use App\Http\Controllers\Api\Mobile\MobilePurchaseController;
+use App\Http\Controllers\Api\Web\WorkspaceController;
 
 // Rute Publik (Otentikasi)
 Route::post('/login', [AuthController::class, 'login']);
@@ -247,6 +248,32 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/categories', [CategoryController::class, 'store']);
     Route::put('/categories/{id}', [CategoryController::class, 'update']);
     Route::delete('/categories/{id}', [CategoryController::class, 'destroy']);
+
+    // Workspace & Arsip Dokumen (Kanban Board ala Trello)
+    Route::get('/workspace/boards', [WorkspaceController::class, 'index']);
+    Route::post('/workspace/boards', [WorkspaceController::class, 'storeBoard']);
+    Route::put('/workspace/boards/{id}', [WorkspaceController::class, 'updateBoard']);
+    Route::delete('/workspace/boards/{id}', [WorkspaceController::class, 'destroyBoard']);
+
+    Route::post('/workspace/boards/{boardId}/lists', [WorkspaceController::class, 'storeList']);
+    Route::post('/workspace/lists/reorder', [WorkspaceController::class, 'reorderLists']);
+    Route::put('/workspace/lists/{id}', [WorkspaceController::class, 'updateList']);
+    Route::delete('/workspace/lists/{id}', [WorkspaceController::class, 'destroyList']);
+
+    Route::post('/workspace/lists/{listId}/cards', [WorkspaceController::class, 'storeCard']);
+    Route::put('/workspace/cards/{id}', [WorkspaceController::class, 'updateCard']);
+    Route::post('/workspace/cards/{id}/move', [WorkspaceController::class, 'moveCard']);
+    Route::delete('/workspace/cards/{id}', [WorkspaceController::class, 'destroyCard']);
+
+    Route::post('/workspace/cards/{cardId}/attachments', [WorkspaceController::class, 'uploadAttachment']);
+    Route::delete('/workspace/attachments/{id}', [WorkspaceController::class, 'destroyAttachment']);
+
+    Route::post('/workspace/cards/{cardId}/checklists', [WorkspaceController::class, 'storeChecklist']);
+    Route::put('/workspace/checklists/{id}', [WorkspaceController::class, 'updateChecklist']);
+    Route::delete('/workspace/checklists/{id}', [WorkspaceController::class, 'destroyChecklist']);
+
+    Route::post('/workspace/cards/{cardId}/comments', [WorkspaceController::class, 'storeComment']);
+    Route::delete('/workspace/comments/{id}', [WorkspaceController::class, 'destroyComment']);
 });
 
 Route::middleware('auth:sanctum')->prefix('mobile')->group(function () {
