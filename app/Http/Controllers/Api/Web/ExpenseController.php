@@ -2248,69 +2248,217 @@ class ExpenseController extends Controller
     }
 
     // GET /api/web/expenses/export-kbd?ids=1,2&format=csv|json
+    // public function exportKbd(Request $request)
+    // {
+    //     $rawIds = (string) $request->query('ids', '');
+    //     $ids    = array_values(array_filter(explode(',', $rawIds), fn($v) => is_numeric($v)));
+    //     $format = $request->query('format', 'json');
+
+    //     if (empty($ids)) {
+    //         return response()->json([
+    //             'status'  => 'error',
+    //             'message' => 'Pilih minimal 1 pengeluaran untuk dicetak/ekspor.',
+    //         ], 422);
+    //     }
+
+    //     $expenses = Expense::whereIn('id', $ids)
+    //         ->orderBy('date', 'asc')
+    //         ->orderBy('id', 'asc')
+    //         ->get([
+    //             'id',
+    //             'date',
+    //             'kbd_no',
+    //             'reference_no',
+    //             'account_code',
+    //             'payment_code',
+    //             'status',
+    //             'paid_at',
+    //             'amount',
+    //             'ppn_amount',
+    //             'pph_amount',
+    //             'description',
+    //         ]);
+
+    //     if ($expenses->isEmpty()) {
+    //         return response()->json([
+    //             'status'  => 'error',
+    //             'message' => 'Pilih minimal 1 pengeluaran untuk dicetak/ekspor.',
+    //         ], 422);
+    //     }
+
+    //     // 1. Cari No. KBD eksisting dari SALAH SATU item terpilih (bukan hanya item pertama)
+    //     $kbdNo = $expenses
+    //         ->pluck('kbd_no')
+    //         ->map(fn($v) => trim((string) $v))
+    //         ->first(fn($v) => $v !== '');
+
+    //     // 2. Jika belum ada kbd_no, cek apakah user menulis format KBD di reference_no
+    //     if (!$kbdNo) {
+    //         $manualKbd = $expenses
+    //             ->pluck('reference_no')
+    //             ->map(fn($v) => trim((string) $v))
+    //             ->first(fn($v) => $v !== '' && stripos($v, 'KBD') !== false);
+
+    //         $kbdNo = $manualKbd ?: $this->generateKbdNumber();
+    //     }
+
+    //     // 3. WAJIB: sinkronkan $kbdNo ke SELURUH item yang dicentang (jangan dilewati!)
+    //     $needsSync = $expenses->contains(
+    //         fn($e) => trim((string) ($e->kbd_no ?? '')) !== $kbdNo
+    //     );
+
+    //     if ($needsSync) {
+    //         Expense::whereIn('id', $ids)->update(['kbd_no' => $kbdNo]);
+    //         $expenses->each(fn($e) => $e->kbd_no = $kbdNo);
+    //         $this->clearRelatedCaches();
+    //     }
+
+    //     $total = (float) $expenses->sum(function ($exp) {
+    //         return (float) $exp->amount + (float) ($exp->ppn_amount ?? 0) - (float) ($exp->pph_amount ?? 0);
+    //     });
+
+    //     $user        = $request->user() ?? Auth::user();
+    //     $creatorName = $user?->full_name ?: ($user?->name ?? 'Nita');
+    //     Carbon::setLocale('id');
+    //     $dateStr     = Carbon::now()->translatedFormat('d F Y');
+    //     $reportTitle = 'ANGGARAN DANA';
+
+    //     if ($format === 'csv') {
+    //         $safeKbdFile = str_replace('/', '-', $kbdNo);
+    //         $headers     = [
+    //             'Content-type'        => 'text/csv',
+    //             'Content-Disposition' => "attachment; filename=KBD_{$safeKbdFile}.csv",
+    //             'Pragma'              => 'no-cache',
+    //             'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
+    //             'Expires'             => '0',
+    //         ];
+
+    //         $callback = function () use ($expenses, $kbdNo, $total, $dateStr, $creatorName, $reportTitle) {
+    //             $file = fopen('php://output', 'w');
+    //             fputcsv($file, ['PT. BERLIAN MANDIRI PERKASA']);
+    //             fputcsv($file, [$reportTitle]);
+    //             fputcsv($file, ['No. ' . $kbdNo]);
+    //             fputcsv($file, []);
+    //             fputcsv($file, ['Keperluan :']);
+
+    //             $i = 1;
+    //             foreach ($expenses as $exp) {
+    //                 $netPaid = (float) $exp->amount + (float) ($exp->ppn_amount ?? 0) - (float) ($exp->pph_amount ?? 0);
+    //                 fputcsv($file, [$i++, $exp->description, 'Rp', $netPaid]);
+    //             }
+
+    //             fputcsv($file, []);
+    //             fputcsv($file, ['', 'TOTAL', 'Rp', $total]);
+    //             fputcsv($file, []);
+
+    //             fputcsv($file, ['Surabaya, ' . $dateStr]);
+    //             fputcsv($file, ['Dibuat Oleh', 'Finance', 'Mengetahui']);
+    //             fputcsv($file, []);
+    //             fputcsv($file, []);
+    //             fputcsv($file, [$creatorName, 'Melisa', 'Reynold Tomy Harijanto']);
+    //             fclose($file);
+    //         };
+
+    //         return response()->stream($callback, 200, $headers);
+    //     }
+
+    //     return response()->json([
+    //         'status' => 'success',
+    //         'data'   => [
+    //             'expenses'    => $expenses,
+    //             'kbdNo'       => $kbdNo,
+    //             'total'       => $total,
+    //             'dateStr'     => $dateStr,
+    //             'creatorName' => $creatorName,
+    //             'reportTitle' => $reportTitle,
+    //         ],
+    //     ]);
+    // }
+
+    // GET /api/web/expenses/export-kbd?ids=1,2&format=csv|json
+    // atau GET /api/web/expenses/export-kbd?kbd_no=001/KBD-BMP/XII/2026&format=csv|json
     public function exportKbd(Request $request)
     {
-        $rawIds = (string) $request->query('ids', '');
-        $ids    = array_values(array_filter(explode(',', $rawIds), fn($v) => is_numeric($v)));
-        $format = $request->query('format', 'json');
+        $kbdNoParam = trim((string) $request->query('kbd_no', ''));
+        $rawIds     = (string) $request->query('ids', '');
+        $ids        = array_values(array_filter(explode(',', $rawIds), fn($v) => is_numeric($v)));
+        $format     = $request->query('format', 'json');
 
-        if (empty($ids)) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Pilih minimal 1 pengeluaran untuk dicetak/ekspor.',
-            ], 422);
-        }
+        $cols = [
+            'id',
+            'date',
+            'kbd_no',
+            'reference_no',
+            'account_code',
+            'payment_code',
+            'status',
+            'paid_at',
+            'amount',
+            'ppn_amount',
+            'pph_amount',
+            'description',
+        ];
 
-        $expenses = Expense::whereIn('id', $ids)
-            ->orderBy('date', 'asc')
-            ->orderBy('id', 'asc')
-            ->get([
-                'id',
-                'date',
-                'kbd_no',
-                'reference_no',
-                'account_code',
-                'payment_code',
-                'status',
-                'paid_at',
-                'amount',
-                'ppn_amount',
-                'pph_amount',
-                'description',
-            ]);
+        if ($kbdNoParam !== '') {
+            $expenses = Expense::where('kbd_no', $kbdNoParam)
+                ->orderBy('date', 'asc')
+                ->orderBy('id', 'asc')
+                ->get($cols);
 
-        if ($expenses->isEmpty()) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Pilih minimal 1 pengeluaran untuk dicetak/ekspor.',
-            ], 422);
-        }
+            if ($expenses->isEmpty()) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => "Data pengeluaran untuk No. KBD {$kbdNoParam} tidak ditemukan.",
+                ], 404);
+            }
 
-        // 1. Cari No. KBD eksisting dari SALAH SATU item terpilih (bukan hanya item pertama)
-        $kbdNo = $expenses
-            ->pluck('kbd_no')
-            ->map(fn($v) => trim((string) $v))
-            ->first(fn($v) => $v !== '');
+            $kbdNo = $kbdNoParam;
+        } else {
+            if (empty($ids)) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Pilih minimal 1 pengeluaran untuk dicetak/ekspor.',
+                ], 422);
+            }
 
-        // 2. Jika belum ada kbd_no, cek apakah user menulis format KBD di reference_no
-        if (!$kbdNo) {
-            $manualKbd = $expenses
-                ->pluck('reference_no')
+            $expenses = Expense::whereIn('id', $ids)
+                ->orderBy('date', 'asc')
+                ->orderBy('id', 'asc')
+                ->get($cols);
+
+            if ($expenses->isEmpty()) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Pilih minimal 1 pengeluaran untuk dicetak/ekspor.',
+                ], 422);
+            }
+
+            // 1. Cari No. KBD eksisting dari salah satu item terpilih
+            $kbdNo = $expenses
+                ->pluck('kbd_no')
                 ->map(fn($v) => trim((string) $v))
-                ->first(fn($v) => $v !== '' && stripos($v, 'KBD') !== false);
+                ->first(fn($v) => $v !== '');
 
-            $kbdNo = $manualKbd ?: $this->generateKbdNumber();
-        }
+            // 2. Jika belum ada kbd_no, cek apakah user menulis format KBD di reference_no
+            if (!$kbdNo) {
+                $manualKbd = $expenses
+                    ->pluck('reference_no')
+                    ->map(fn($v) => trim((string) $v))
+                    ->first(fn($v) => $v !== '' && stripos($v, 'KBD') !== false);
 
-        // 3. WAJIB: sinkronkan $kbdNo ke SELURUH item yang dicentang (jangan dilewati!)
-        $needsSync = $expenses->contains(
-            fn($e) => trim((string) ($e->kbd_no ?? '')) !== $kbdNo
-        );
+                $kbdNo = $manualKbd ?: $this->generateKbdNumber();
+            }
 
-        if ($needsSync) {
-            Expense::whereIn('id', $ids)->update(['kbd_no' => $kbdNo]);
-            $expenses->each(fn($e) => $e->kbd_no = $kbdNo);
-            $this->clearRelatedCaches();
+            // 3. Sinkronkan $kbdNo ke seluruh item yang dicentang
+            $needsSync = $expenses->contains(
+                fn($e) => trim((string) ($e->kbd_no ?? '')) !== $kbdNo
+            );
+
+            if ($needsSync) {
+                Expense::whereIn('id', $ids)->update(['kbd_no' => $kbdNo]);
+                $expenses->each(fn($e) => $e->kbd_no = $kbdNo);
+                $this->clearRelatedCaches();
+            }
         }
 
         $total = (float) $expenses->sum(function ($exp) {
