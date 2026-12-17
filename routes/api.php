@@ -284,6 +284,18 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
 
     Route::post('/workspace/cards/{cardId}/comments', [WorkspaceController::class, 'storeComment']);
     Route::delete('/workspace/comments/{id}', [WorkspaceController::class, 'destroyComment']);
+
+    Route::post('/workspace/boards/{boardId}/presence', [WorkspaceController::class, 'heartbeat']);
+    Route::get('/workspace/boards/{boardId}/activities', [WorkspaceController::class, 'activities']);
+    Route::post('/workspace/cards/{cardId}/links', [WorkspaceController::class, 'storeLink']);
+
+    // Workspace Presence (Online Users) & Activity Log
+    // Route::post('/workspace/boards/{boardId}/presence', [WorkspaceController::class, 'heartbeat']);
+    Route::post('/workspace/boards/{boardId}/leave', [WorkspaceController::class, 'leavePresence']);
+    // Route::get('/workspace/boards/{boardId}/activities', [WorkspaceController::class, 'activities']);
+
+    // Lampiran Link / URL pada Kartu
+    Route::post('/workspace/cards/{cardId}/links', [WorkspaceController::class, 'storeLinkAttachment']);
 });
 
 Route::middleware('auth:sanctum')->prefix('mobile')->group(function () {
