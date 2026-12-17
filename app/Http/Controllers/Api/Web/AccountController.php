@@ -319,6 +319,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
 
 class AccountController extends Controller
 {
@@ -518,6 +520,105 @@ class AccountController extends Controller
     }
 
     // PUT /api/web/accounts/{code}
+    // public function update(Request $request, string $code): JsonResponse
+    // {
+    //     if (!CompanySetting::canAction('U', 'Akun CoA')) {
+    //         return response()->json([
+    //             'status'  => 'error',
+    //             'message' => 'Akses ditolak: Anda tidak memiliki izin mengubah akun CoA.',
+    //         ], 403);
+    //     }
+
+    //     $account = Account::findOrFail($code);
+
+    //     $validated = $request->validate([
+    //         'name'           => 'required|string',
+    //         'is_header'      => 'boolean',
+    //         'normal_balance' => 'required|in:D,K,-',
+    //         'level'          => 'required|integer|min:0|max:10',
+    //     ]);
+
+    //     try {
+    //         $validated['is_header'] = $request->boolean('is_header');
+    //         $account->update($validated);
+
+    //         AuditLog::record('MENGUBAH', 'Akun COA', "Memperbarui akun COA: [{$account->code}] {$account->name}");
+    //         $this->clearRelatedCaches();
+
+    //         return response()->json([
+    //             'status'  => 'success',
+    //             'message' => 'Akun berhasil diperbarui.',
+    //             'data'    => $account->fresh(),
+    //         ]);
+    //     } catch (\Exception $e) {
+    //         return response()->json([
+    //             'status'  => 'error',
+    //             'message' => 'Gagal memperbarui akun: ' . $e->getMessage(),
+    //         ], 500);
+    //     }
+    // }
+
+    /**
+     * Sinkronisasi perubahan kode akun CoA ke seluruh tabel transaksi & jurnal terkait
+     * agar saldo, mutasi, dan laporan keuangan lama tetap utuh.
+     */
+    private function cascadeAccountCodeUpdate(string $oldCode, string $newCode): void
+    {
+        $targets = [
+            'journal_entries'   => ['account_code'],
+            'expenses'          => ['account_code', 'payment_code'],
+            'sales'             => ['payment_account_code'],
+            'sale_payments'     => ['payment_account_code'],
+            'purchases'         => ['payment_account_code'],
+            'purchase_payments' => ['payment_account_code'],
+            'fixed_assets'      => [
+                'asset_account_code',
+                'depreciation_account_code',
+                'accumulated_depreciation_account_code',
+                'payment_account_code',
+            ],
+            'payrolls'          => ['payment_account_code', 'expense_account_code'],
+        ];
+
+        // Deteksi otomatis tabel/kolom lain yang memiliki Foreign Key ke accounts(code)
+        $driver = DB::getDriverName();
+        if (in_array($driver, ['mysql', 'mariadb'], true)) {
+            $fkRefs = DB::select("
+                SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name
+                FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
+                WHERE TABLE_SCHEMA = DATABASE()
+                  AND REFERENCED_TABLE_NAME = 'accounts'
+                  AND REFERENCED_COLUMN_NAME = 'code'
+            ");
+
+            foreach ($fkRefs as $ref) {
+                $tName = $ref->table_name;
+                $cName = $ref->column_name;
+                if (!isset($targets[$tName])) {
+                    $targets[$tName] = [];
+                }
+                if (!in_array($cName, $targets[$tName], true)) {
+                    $targets[$tName][] = $cName;
+                }
+            }
+        }
+
+        foreach ($targets as $table => $columns) {
+            if (!Schema::hasTable($table)) {
+                continue;
+            }
+            foreach ($columns as $column) {
+                if (!Schema::hasColumn($table, $column)) {
+                    continue;
+                }
+                DB::table($table)
+                    ->where($column, $oldCode)
+                    ->update([$column => $newCode]);
+            }
+        }
+    }
+
+    // PUT /api/web/accounts/{code}
     public function update(Request $request, string $code): JsonResponse
     {
         if (!CompanySetting::canAction('U', 'Akun CoA')) {
@@ -529,26 +630,82 @@ class AccountController extends Controller
 
         $account = Account::findOrFail($code);
 
+        if ($request->has('code')) {
+            $request->merge(['code' => trim((string) $request->input('code'))]);
+        }
+
         $validated = $request->validate([
+            'code'           => [
+                'sometimes',
+                'required',
+                'string',
+                'max:50',
+                Rule::unique('accounts', 'code')->ignore($account->code, 'code'),
+            ],
             'name'           => 'required|string',
             'is_header'      => 'boolean',
             'normal_balance' => 'required|in:D,K,-',
             'level'          => 'required|integer|min:0|max:10',
         ]);
 
-        try {
-            $validated['is_header'] = $request->boolean('is_header');
-            $account->update($validated);
+        $oldCode     = $account->code;
+        $newCode     = $validated['code'] ?? $oldCode;
+        $codeChanged = $newCode !== $oldCode;
+        $isMySql     = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true);
 
-            AuditLog::record('MENGUBAH', 'Akun COA', "Memperbarui akun COA: [{$account->code}] {$account->name}");
+        DB::beginTransaction();
+        try {
+            if ($codeChanged && $isMySql) {
+                DB::statement('SET FOREIGN_KEY_CHECKS=0');
+            }
+
+            $updateFields = [
+                'code'           => $newCode,
+                'name'           => $validated['name'],
+                'is_header'      => $request->boolean('is_header'),
+                'normal_balance' => $validated['normal_balance'],
+                'level'          => $validated['level'],
+            ];
+
+            DB::table('accounts')
+                ->where('code', $oldCode)
+                ->update($updateFields);
+
+            if ($codeChanged) {
+                $this->cascadeAccountCodeUpdate($oldCode, $newCode);
+            }
+
+            if ($codeChanged && $isMySql) {
+                DB::statement('SET FOREIGN_KEY_CHECKS=1');
+            }
+
+            $logDesc = $codeChanged
+                ? "Mengubah kode akun COA [{$oldCode}] -> [{$newCode}] {$validated['name']} (seluruh riwayat jurnal & transaksi ikut disinkronkan)"
+                : "Memperbarui akun COA: [{$newCode}] {$validated['name']}";
+
+            AuditLog::record('MENGUBAH', 'Akun COA', $logDesc);
+
+            DB::commit();
             $this->clearRelatedCaches();
+
+            $updatedAccount = Account::find($newCode);
 
             return response()->json([
                 'status'  => 'success',
-                'message' => 'Akun berhasil diperbarui.',
-                'data'    => $account->fresh(),
+                'message' => $codeChanged
+                    ? "Kode akun berhasil diubah dari {$oldCode} menjadi {$newCode} beserta seluruh data terkaitnya."
+                    : 'Akun berhasil diperbarui.',
+                'data'    => $updatedAccount,
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
+            if ($codeChanged && $isMySql) {
+                try {
+                    DB::statement('SET FOREIGN_KEY_CHECKS=1');
+                } catch (\Throwable $ignore) {
+                }
+            }
+            DB::rollBack();
+
             return response()->json([
                 'status'  => 'error',
                 'message' => 'Gagal memperbarui akun: ' . $e->getMessage(),
