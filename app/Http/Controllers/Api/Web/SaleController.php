@@ -5314,9 +5314,102 @@ class SaleController extends Controller
     //     ]);
     // }
 
+    // public function showInvoices(Request $request): JsonResponse
+    // {
+    //     $key = $this->cacheKey('invoices_v4');
+
+    //     if ($request->boolean('refresh')) {
+    //         Cache::forget($key);
+    //     }
+
+    //     $payload = Cache::remember($key, now()->addSeconds(60), function () {
+    //         $cols = [
+    //             'id',
+    //             'date',
+    //             'reference_no',
+    //             'contact_id',
+    //             'due_date',
+    //             'total',
+    //             'total_tax',
+    //             'total_discount',
+    //             'paid_amount',
+    //             'status',
+    //             'payment_status',
+    //             'delivery_status',
+    //             'payment_account_code',
+    //             'notes',
+    //         ];
+
+    //         $relations = [
+    //             'contact:id,name,phone,address,tax_id_type,tax_id_number',
+    //             'paymentAccount:code,name',
+    //             'items:id,sale_id,product_sku,quantity,delivered_qty,price,discount,tax_rate,tax_amount,sub_total',
+    //             'items.product:sku,name,unit',
+    //             'payments:id,sale_id,date,payment_type,payment_account_code,amount,reference_no,notes',
+    //             'payments.paymentAccount:code,name',
+    //             'deliveryItems:id,sale_id,sale_delivery_id',
+    //             'deliveryItems.delivery:id,sj_number,delivery_date,status',
+    //         ];
+
+    //         $invoices = Sale::with($relations)
+    //             ->whereNotIn('status', ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'])
+    //             ->where('payment_status', 'Lunas')
+    //             ->orderByDesc('due_date')
+    //             ->orderByDesc('id')
+    //             ->get($cols);
+
+    //         $readyDeliveries = Sale::with($relations)
+    //             ->whereNotIn('status', ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'])
+    //             ->where('payment_status', '!=', 'Lunas')
+    //             ->orderBy('due_date', 'asc')
+    //             ->orderBy('id', 'asc')
+    //             ->get($cols);
+
+    //         $banks = Account::where(function ($query) {
+    //             $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
+    //         })
+    //             ->where('is_header', false)
+    //             ->orderBy('code', 'asc')
+    //             ->get(['code', 'name']);
+
+    //         $company = CompanySetting::orderBy('id', 'asc')
+    //             ->first(['name', 'address', 'phone', 'email']);
+
+    //         return [
+    //             'invoices'        => $invoices,
+    //             'readyDeliveries' => $readyDeliveries,
+    //             'banks'           => $banks,
+    //             'company'         => $company,
+    //         ];
+    //     });
+
+    //     return response()->json([
+    //         'status' => 'success',
+    //         'data'   => $payload,
+    //     ]);
+    // }
+
+    private function formatInvoiceNumber(?string $refNo, int $id): string
+    {
+        $raw = trim((string) ($refNo ?? ''));
+        if ($raw === '') {
+            return "INV #{$id}";
+        }
+
+        if (preg_match('/\/SO(\/|$)/i', $raw)) {
+            return (string) preg_replace('/\/SO(\/|$)/i', '/INV$1', $raw, 1);
+        }
+
+        if (preg_match('/^SO\b/i', $raw)) {
+            return (string) preg_replace('/^SO\b/i', 'INV', $raw, 1);
+        }
+
+        return $raw;
+    }
+
     public function showInvoices(Request $request): JsonResponse
     {
-        $key = $this->cacheKey('invoices_v4');
+        $key = $this->cacheKey('invoices_v5');
 
         if ($request->boolean('refresh')) {
             Cache::forget($key);
@@ -5351,19 +5444,29 @@ class SaleController extends Controller
                 'deliveryItems.delivery:id,sj_number,delivery_date,status',
             ];
 
-            $invoices = Sale::with($relations)
-                ->whereNotIn('status', ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'])
-                ->where('payment_status', 'Lunas')
-                ->orderByDesc('due_date')
-                ->orderByDesc('id')
-                ->get($cols);
+            $appendInvoiceNo = function ($collection) {
+                return $collection->each(function ($sale) {
+                    $sale->invoice_no = $this->formatInvoiceNumber($sale->reference_no, (int) $sale->id);
+                });
+            };
 
-            $readyDeliveries = Sale::with($relations)
-                ->whereNotIn('status', ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'])
-                ->where('payment_status', '!=', 'Lunas')
-                ->orderBy('due_date', 'asc')
-                ->orderBy('id', 'asc')
-                ->get($cols);
+            $invoices = $appendInvoiceNo(
+                Sale::with($relations)
+                    ->whereNotIn('status', ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'])
+                    ->where('payment_status', 'Lunas')
+                    ->orderByDesc('due_date')
+                    ->orderByDesc('id')
+                    ->get($cols)
+            );
+
+            $readyDeliveries = $appendInvoiceNo(
+                Sale::with($relations)
+                    ->whereNotIn('status', ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'])
+                    ->where('payment_status', '!=', 'Lunas')
+                    ->orderBy('due_date', 'asc')
+                    ->orderBy('id', 'asc')
+                    ->get($cols)
+            );
 
             $banks = Account::where(function ($query) {
                 $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
