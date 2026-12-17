@@ -1714,6 +1714,101 @@ class InventoryController extends Controller
     }
 
     // POST /api/web/inventory/stock-out
+    // public function stockOut(Request $request): JsonResponse
+    // {
+    //     if (!CompanySetting::canAction('C', 'Inventori')) {
+    //         return response()->json(['status' => 'error', 'message' => 'Akses ditolak: Anda tidak memiliki izin mencatat barang keluar.'], 403);
+    //     }
+
+    //     $validated = $request->validate([
+    //         'date'         => 'required|date',
+    //         'warehouse_id' => 'required|exists:warehouses,id',
+    //         'product_sku'  => 'required|exists:products,sku',
+    //         'quantity'     => 'required|integer|min:1',
+    //         'purpose'      => 'required|in:Produksi,Penjualan,Rusak',
+    //         'reason'       => 'required|string|max:255',
+    //     ]);
+
+    //     DB::beginTransaction();
+    //     try {
+    //         $product     = Product::where('sku', $validated['product_sku'])->lockForUpdate()->first();
+    //         $stockRecord = ProductStock::firstOrCreate(
+    //             ['warehouse_id' => $validated['warehouse_id'], 'product_sku' => $validated['product_sku']],
+    //             ['quantity' => 0]
+    //         );
+
+    //         if ($stockRecord->quantity < $validated['quantity']) {
+    //             DB::rollBack();
+    //             return response()->json([
+    //                 'status'  => 'error',
+    //                 'message' => "Stok tidak mencukupi! Sisa stok di gudang hanya {$stockRecord->quantity} {$product->unit}.",
+    //             ], 422);
+    //         }
+
+    //         $totalValue    = $validated['quantity'] * (float) $product->hpp;
+    //         $needsApproval = $totalValue > 1000000;
+    //         $oldQty        = (int) $stockRecord->quantity;
+
+    //         $adj = StockAdjustment::create([
+    //             'date'         => $validated['date'],
+    //             'warehouse_id' => $validated['warehouse_id'],
+    //             'product_sku'  => $validated['product_sku'],
+    //             'type'         => 'Pengurangan',
+    //             'quantity'     => $validated['quantity'],
+    //             'purpose'      => $validated['purpose'],
+    //             'reason'       => "[KELUAR - {$validated['purpose']}] " . $validated['reason'],
+    //             'status'       => $needsApproval ? 'Menunggu Approval' : 'Approved',
+    //             'total_value'  => $totalValue,
+    //         ]);
+
+    //         if ($needsApproval) {
+    //             AuditLog::record(
+    //                 'TAMBAH',
+    //                 'Inventori',
+    //                 "Pengajuan Barang Keluar ({$validated['purpose']}) SKU {$product->sku} senilai Rp " . number_format($totalValue, 0, ',', '.') . ' - Menunggu Approval Bos',
+    //                 'stock_adjustments',
+    //                 ['warehouse_stock' => $oldQty],
+    //                 $adj->toArray()
+    //             );
+    //             DB::commit();
+    //             $this->clearRelatedCaches();
+
+    //             return response()->json([
+    //                 'status'  => 'success',
+    //                 'message' => 'Transaksi di atas Rp 1.000.000! Pengajuan Barang Keluar tersimpan dengan status Menunggu Approval Bos.',
+    //                 'data'    => $this->formatAdjustment($adj->load(['product:sku,name,unit', 'warehouse:id,name'])),
+    //             ], 201);
+    //         }
+
+    //         $stockRecord->quantity -= $validated['quantity'];
+    //         $stockRecord->save();
+
+    //         $this->createAdjustmentJournal($validated['date'], $validated['warehouse_id'], $product, 'Pengurangan', $totalValue, $adj->reason);
+
+    //         AuditLog::record(
+    //             'TAMBAH',
+    //             'Inventori',
+    //             "Barang Keluar ({$validated['purpose']}) {$validated['quantity']} {$product->unit} SKU {$product->sku}",
+    //             'stock_adjustments',
+    //             ['warehouse_stock' => $oldQty],
+    //             array_merge($adj->toArray(), ['warehouse_stock_after' => (int) $stockRecord->quantity])
+    //         );
+
+    //         DB::commit();
+    //         $this->clearRelatedCaches();
+
+    //         return response()->json([
+    //             'status'  => 'success',
+    //             'message' => 'Barang keluar berhasil dicatat dan stok telah dikurangi.',
+    //             'data'    => $this->formatAdjustment($adj->load(['product:sku,name,unit', 'warehouse:id,name'])),
+    //         ], 201);
+    //     } catch (\Exception $e) {
+    //         DB::rollBack();
+    //         return response()->json(['status' => 'error', 'message' => 'Gagal memproses barang keluar: ' . $e->getMessage()], 500);
+    //     }
+    // }
+
+    // POST /api/web/inventory/stock-out
     public function stockOut(Request $request): JsonResponse
     {
         if (!CompanySetting::canAction('C', 'Inventori')) {
@@ -1721,12 +1816,15 @@ class InventoryController extends Controller
         }
 
         $validated = $request->validate([
-            'date'         => 'required|date',
-            'warehouse_id' => 'required|exists:warehouses,id',
-            'product_sku'  => 'required|exists:products,sku',
-            'quantity'     => 'required|integer|min:1',
-            'purpose'      => 'required|in:Produksi,Penjualan,Rusak',
-            'reason'       => 'required|string|max:255',
+            'date'          => 'required|date',
+            'warehouse_id'  => 'required|exists:warehouses,id',
+            'product_sku'   => 'required|exists:products,sku',
+            'sak_qty'       => 'nullable|integer|min:1',
+            'quantity'      => 'required_without:sak_qty|integer|min:1',
+            'purpose'       => 'required|in:Produksi,Penjualan,Rusak',
+            'driver_name'   => 'nullable|string|max:100',
+            'vehicle_plate' => 'nullable|string|max:30',
+            'reason'        => 'required|string|max:255',
         ]);
 
         DB::beginTransaction();
@@ -1737,35 +1835,57 @@ class InventoryController extends Controller
                 ['quantity' => 0]
             );
 
-            if ($stockRecord->quantity < $validated['quantity']) {
+            // Konversi otomatis Sak -> Kg (1 Sak = 50 Kg)
+            $sakQty       = isset($validated['sak_qty']) ? (int) $validated['sak_qty'] : null;
+            $qty          = $sakQty !== null ? ($sakQty * 50) : (int) $validated['quantity'];
+            $driverName   = trim((string) ($validated['driver_name'] ?? ''));
+            $vehiclePlate = trim((string) ($validated['vehicle_plate'] ?? ''));
+
+            if ($stockRecord->quantity < $qty) {
                 DB::rollBack();
                 return response()->json([
                     'status'  => 'error',
-                    'message' => "Stok tidak mencukupi! Sisa stok di gudang hanya {$stockRecord->quantity} {$product->unit}.",
+                    'message' => "Stok tidak mencukupi! Diminta {$qty} Kg, sisa stok di gudang hanya {$stockRecord->quantity} {$product->unit}.",
                 ], 422);
             }
 
-            $totalValue    = $validated['quantity'] * (float) $product->hpp;
+            $totalValue    = $qty * (float) $product->hpp;
             $needsApproval = $totalValue > 1000000;
             $oldQty        = (int) $stockRecord->quantity;
+
+            $metaParts = [];
+            if ($sakQty !== null) {
+                $metaParts[] = "{$sakQty} Sak ({$qty} Kg)";
+            }
+            if ($driverName !== '') {
+                $metaParts[] = "Supir: {$driverName}";
+            }
+            if ($vehiclePlate !== '') {
+                $metaParts[] = "Plat: {$vehiclePlate}";
+            }
+            $metaParts[] = trim($validated['reason']);
+
+            $reasonText = "[KELUAR - {$validated['purpose']}] " . implode(' | ', $metaParts);
 
             $adj = StockAdjustment::create([
                 'date'         => $validated['date'],
                 'warehouse_id' => $validated['warehouse_id'],
                 'product_sku'  => $validated['product_sku'],
                 'type'         => 'Pengurangan',
-                'quantity'     => $validated['quantity'],
+                'quantity'     => $qty,
                 'purpose'      => $validated['purpose'],
-                'reason'       => "[KELUAR - {$validated['purpose']}] " . $validated['reason'],
+                'reason'       => $reasonText,
                 'status'       => $needsApproval ? 'Menunggu Approval' : 'Approved',
                 'total_value'  => $totalValue,
             ]);
+
+            $qtySummary = $sakQty !== null ? "{$sakQty} Sak ({$qty} Kg)" : "{$qty} {$product->unit}";
 
             if ($needsApproval) {
                 AuditLog::record(
                     'TAMBAH',
                     'Inventori',
-                    "Pengajuan Barang Keluar ({$validated['purpose']}) SKU {$product->sku} senilai Rp " . number_format($totalValue, 0, ',', '.') . ' - Menunggu Approval Bos',
+                    "Pengajuan Barang Keluar ({$validated['purpose']}) {$qtySummary} SKU {$product->sku} - Menunggu Approval Bos",
                     'stock_adjustments',
                     ['warehouse_stock' => $oldQty],
                     $adj->toArray()
@@ -1780,7 +1900,7 @@ class InventoryController extends Controller
                 ], 201);
             }
 
-            $stockRecord->quantity -= $validated['quantity'];
+            $stockRecord->quantity -= $qty;
             $stockRecord->save();
 
             $this->createAdjustmentJournal($validated['date'], $validated['warehouse_id'], $product, 'Pengurangan', $totalValue, $adj->reason);
@@ -1788,7 +1908,9 @@ class InventoryController extends Controller
             AuditLog::record(
                 'TAMBAH',
                 'Inventori',
-                "Barang Keluar ({$validated['purpose']}) {$validated['quantity']} {$product->unit} SKU {$product->sku}",
+                "Barang Keluar ({$validated['purpose']}) {$qtySummary} SKU {$product->sku}"
+                    . ($driverName !== '' ? " | Supir: {$driverName}" : '')
+                    . ($vehiclePlate !== '' ? " | Plat: {$vehiclePlate}" : ''),
                 'stock_adjustments',
                 ['warehouse_stock' => $oldQty],
                 array_merge($adj->toArray(), ['warehouse_stock_after' => (int) $stockRecord->quantity])
@@ -1799,7 +1921,7 @@ class InventoryController extends Controller
 
             return response()->json([
                 'status'  => 'success',
-                'message' => 'Barang keluar berhasil dicatat dan stok telah dikurangi.',
+                'message' => "Barang keluar ({$qtySummary}) berhasil dicatat dan stok telah dikurangi.",
                 'data'    => $this->formatAdjustment($adj->load(['product:sku,name,unit', 'warehouse:id,name'])),
             ], 201);
         } catch (\Exception $e) {
