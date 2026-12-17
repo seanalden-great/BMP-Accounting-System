@@ -4269,11 +4269,23 @@ class SaleController extends Controller
         return "api_web_sales_v{$ver}_{$suffix}";
     }
 
+    // private function clearRelatedCaches(): void
+    // {
+    //     Cache::put(self::CACHE_VER_KEY, (int) Cache::get(self::CACHE_VER_KEY, 1) + 1, now()->addDays(7));
+    //     Cache::put('api_web_products_ver', (int) Cache::get('api_web_products_ver', 1) + 1, now()->addDays(7));
+    //     Cache::put('api_web_inventory_ver', (int) Cache::get('api_web_inventory_ver', 1) + 1, now()->addDays(7));
+    //     Cache::forget('api_web_approvals_v1');
+    //     Cache::forget('api_web_dashboard_v2');
+    //     Cache::forget('api_web_global_notifications_v2');
+    // }
+
     private function clearRelatedCaches(): void
     {
         Cache::put(self::CACHE_VER_KEY, (int) Cache::get(self::CACHE_VER_KEY, 1) + 1, now()->addDays(7));
         Cache::put('api_web_products_ver', (int) Cache::get('api_web_products_ver', 1) + 1, now()->addDays(7));
         Cache::put('api_web_inventory_ver', (int) Cache::get('api_web_inventory_ver', 1) + 1, now()->addDays(7));
+        Cache::put('api_web_journals_ver', (int) Cache::get('api_web_journals_ver', 1) + 1, now()->addDays(7));
+        Cache::forget('api_web_accounts_coa_v1');
         Cache::forget('api_web_approvals_v1');
         Cache::forget('api_web_dashboard_v2');
         Cache::forget('api_web_global_notifications_v2');
@@ -4421,6 +4433,7 @@ class SaleController extends Controller
                 'status',
                 'payment_status',
                 'delivery_status',
+                'notes'
             ]);
 
             $nextDocNumber = $this->generateDocNumber('SO', Carbon::now()->toDateString());
@@ -5982,6 +5995,577 @@ class SaleController extends Controller
             return response()->json([
                 'status'  => 'error',
                 'message' => 'Gagal mengonversi penawaran ke SO: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Helper: Kembalikan stok ke gudang asal sesuai warehouse_log FIFO saat Surat Jalan dihapus.
+     */
+    private function restoreStockFromDeliveryItem(SaleDeliveryItem $dItem): void
+    {
+        $remainingToRestore = (int) $dItem->quantity;
+        if ($remainingToRestore <= 0) {
+            return;
+        }
+
+        $log = (string) ($dItem->warehouse_log ?? '');
+        if ($log !== '' && preg_match_all('/(\d+)\s+unit\s+dari\s+([^,)]+)/i', $log, $matches, PREG_SET_ORDER)) {
+            foreach ($matches as $m) {
+                if ($remainingToRestore <= 0) {
+                    break;
+                }
+                $qty    = min($remainingToRestore, (int) $m[1]);
+                $whName = trim($m[2]);
+                if ($qty <= 0) {
+                    continue;
+                }
+
+                $wh = Warehouse::where('name', $whName)->first(['id']);
+                if ($wh) {
+                    $stock = ProductStock::firstOrCreate(
+                        ['warehouse_id' => $wh->id, 'product_sku' => $dItem->product_sku],
+                        ['quantity' => 0]
+                    );
+                    $stock->quantity += $qty;
+                    $stock->save();
+                    $remainingToRestore -= $qty;
+                }
+            }
+        }
+
+        // Fallback jika nama gudang tidak cocok / log kosong
+        if ($remainingToRestore > 0) {
+            $fallbackStock = ProductStock::where('product_sku', $dItem->product_sku)
+                ->orderBy('id', 'asc')
+                ->lockForUpdate()
+                ->first();
+
+            if ($fallbackStock) {
+                $fallbackStock->quantity += $remainingToRestore;
+                $fallbackStock->save();
+            } else {
+                $firstWh = Warehouse::orderBy('id', 'asc')->first(['id']);
+                if ($firstWh) {
+                    ProductStock::create([
+                        'warehouse_id' => $firstWh->id,
+                        'product_sku'  => $dItem->product_sku,
+                        'quantity'     => $remainingToRestore,
+                    ]);
+                }
+            }
+        }
+    }
+
+    // ==================== EDIT & HAPUS PESANAN PENJUALAN (SO / INVOICE) ====================
+
+    // PUT /api/web/sales/{id}
+    // Mendukung edit penuh SO (jika belum ada SJ & pembayaran) atau edit jatuh tempo & catatan saja
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'date'                => 'sometimes|required|date',
+            'due_date'            => 'nullable|date',
+            'contact_id'          => 'sometimes|required|exists:contacts,id',
+            'notes'               => 'nullable|string',
+            'items'               => 'sometimes|required|array|min:1',
+            'items.*.product_sku' => 'required_with:items|exists:products,sku',
+            'items.*.quantity'    => 'required_with:items|integer|min:1',
+            'items.*.price'       => 'required_with:items|numeric|min:0',
+            'items.*.discount'    => 'nullable|numeric|min:0',
+            'items.*.tax_rate'    => 'required_with:items|integer|in:0,11,12',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $sale = Sale::with(['items', 'deliveryItems', 'payments'])
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            $oldData       = $sale->toArray();
+            $hasDeliveries = $sale->deliveryItems->isNotEmpty() || $sale->items->sum('delivered_qty') > 0;
+            $hasPayments   = $sale->payments->isNotEmpty() || (float) $sale->paid_amount > 0;
+            $isEditingItemsOrCustomer = array_key_exists('items', $validated)
+                || (isset($validated['contact_id']) && (int) $validated['contact_id'] !== (int) $sale->contact_id);
+
+            if ($isEditingItemsOrCustomer && ($hasDeliveries || $hasPayments)) {
+                DB::rollBack();
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Item atau pelanggan tidak dapat diubah karena dokumen sudah memiliki Surat Jalan atau Pembayaran. Hapus Surat Jalan / Pembayaran terkait terlebih dahulu.',
+                ], 422);
+            }
+
+            // Validasi stok produk jika mengedit item pada SO aktif (bukan Penawaran / Ditolak)
+            if (array_key_exists('items', $validated) && !in_array($sale->status, ['Penawaran', 'Ditolak', 'Diretur'], true)) {
+                $requestedBySku = [];
+                foreach ($validated['items'] as $item) {
+                    $sku = $item['product_sku'];
+                    $requestedBySku[$sku] = ($requestedBySku[$sku] ?? 0) + (int) $item['quantity'];
+                }
+
+                foreach ($requestedBySku as $sku => $reqQty) {
+                    $product        = Product::where('sku', $sku)->lockForUpdate()->first();
+                    $availableStock = (int) ProductStock::where('product_sku', $sku)->sum('quantity');
+                    $prodName       = $product ? $product->name : $sku;
+
+                    if ($availableStock <= 0) {
+                        DB::rollBack();
+                        return response()->json([
+                            'status'  => 'error',
+                            'message' => "Gagal menyimpan perubahan: Stok produk {$prodName} ({$sku}) sedang kosong (0)!",
+                        ], 422);
+                    }
+
+                    if ($reqQty > $availableStock) {
+                        DB::rollBack();
+                        return response()->json([
+                            'status'  => 'error',
+                            'message' => "Gagal menyimpan perubahan: Stok produk {$prodName} ({$sku}) tidak mencukupi (Tersedia: {$availableStock}, Diminta: {$reqQty}).",
+                        ], 422);
+                    }
+                }
+            }
+
+            $updatePayload = [];
+            if (array_key_exists('date', $validated)) {
+                $updatePayload['date'] = $validated['date'];
+            }
+            if (array_key_exists('due_date', $validated)) {
+                $updatePayload['due_date'] = $validated['due_date'];
+            }
+            if (array_key_exists('contact_id', $validated)) {
+                $updatePayload['contact_id'] = $validated['contact_id'];
+            }
+            if (array_key_exists('notes', $validated)) {
+                $updatePayload['notes'] = $validated['notes'] ?? '';
+            }
+
+            if (array_key_exists('items', $validated)) {
+                SaleItem::where('sale_id', $sale->id)->delete();
+
+                $grandTotal    = 0;
+                $grandTax      = 0;
+                $grandDiscount = 0;
+                $rowsToInsert  = [];
+
+                foreach ($validated['items'] as $item) {
+                    $bruto     = $item['quantity'] * $item['price'];
+                    $discount  = min($bruto, (float) ($item['discount'] ?? 0));
+                    $dpp       = $bruto - $discount;
+                    $taxAmount = $dpp * ($item['tax_rate'] / 100);
+                    $subTotal  = $dpp + $taxAmount;
+
+                    $grandDiscount += $discount;
+                    $grandTax      += $taxAmount;
+                    $grandTotal    += $subTotal;
+
+                    $rowsToInsert[] = [
+                        'sale_id'       => $sale->id,
+                        'product_sku'   => $item['product_sku'],
+                        'quantity'      => $item['quantity'],
+                        'delivered_qty' => 0,
+                        'price'         => $item['price'],
+                        'discount'      => $discount,
+                        'tax_rate'      => $item['tax_rate'],
+                        'tax_amount'    => $taxAmount,
+                        'sub_total'     => $subTotal,
+                    ];
+
+                    Product::where('sku', $item['product_sku'])->update(['sell_price' => $item['price']]);
+                }
+
+                SaleItem::insert($rowsToInsert);
+
+                $updatePayload['total']          = $grandTotal;
+                $updatePayload['total_tax']      = $grandTax;
+                $updatePayload['total_discount'] = $grandDiscount;
+            }
+
+            if (!empty($updatePayload)) {
+                $sale->update($updatePayload);
+            }
+
+            $refLabel = $sale->reference_no ?: "SO #{$sale->id}";
+            AuditLog::record(
+                'UBAH',
+                'Penjualan',
+                "Memperbarui dokumen penjualan: {$refLabel} (Total: Rp " . number_format((float) $sale->total, 0, ',', '.') . ')',
+                'sales',
+                $oldData,
+                $sale->fresh()->toArray()
+            );
+
+            DB::commit();
+            $this->clearRelatedCaches();
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => "Dokumen {$refLabel} berhasil diperbarui.",
+                'data'    => $sale->fresh()->load(['contact:id,name', 'items.product:sku,name,unit']),
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal memperbarui dokumen penjualan: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    // DELETE /api/web/sales/{id}
+    public function destroy(int $id): JsonResponse
+    {
+        DB::beginTransaction();
+        try {
+            $sale = Sale::with(['items', 'deliveryItems.delivery:id,sj_number', 'payments'])
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            $sjNumbers = $sale->deliveryItems
+                ->map(fn($di) => $di->delivery?->sj_number)
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+
+            if (!empty($sjNumbers) || $sale->items->sum('delivered_qty') > 0) {
+                DB::rollBack();
+                $sjList = !empty($sjNumbers) ? ' (' . implode(', ', $sjNumbers) . ')' : '';
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => "Dokumen tidak dapat dihapus karena masih terhubung dengan Surat Jalan{$sjList}. Hapus Surat Jalan terkait terlebih dahulu di menu Pengiriman Penjualan.",
+                ], 422);
+            }
+
+            if ($sale->payments->isNotEmpty() || (float) $sale->paid_amount > 0) {
+                DB::rollBack();
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Dokumen tidak dapat dihapus karena sudah memiliki riwayat pembayaran. Hapus pembayaran terkait terlebih dahulu di detail Tagihan Penjualan.',
+                ], 422);
+            }
+
+            $oldData  = $sale->toArray();
+            $refLabel = $sale->reference_no ?: "SO #{$sale->id}";
+
+            SaleItem::where('sale_id', $sale->id)->delete();
+            $sale->delete();
+
+            AuditLog::record(
+                'HAPUS',
+                'Penjualan',
+                "Menghapus dokumen penjualan: {$refLabel}",
+                'sales',
+                $oldData,
+                null
+            );
+
+            DB::commit();
+            $this->clearRelatedCaches();
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => "Dokumen {$refLabel} berhasil dihapus.",
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal menghapus dokumen penjualan: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    // ==================== EDIT & HAPUS SURAT JALAN (DELIVERY) ====================
+
+    // PUT /api/web/sales/deliveries/{id}
+    public function updateDelivery(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'delivery_date' => 'required|date',
+            'driver_info'   => 'nullable|string|max:150',
+            'notes'         => 'nullable|string|max:500',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $delivery = SaleDelivery::lockForUpdate()->findOrFail($id);
+            $oldData  = $delivery->toArray();
+
+            $delivery->update([
+                'delivery_date' => $validated['delivery_date'],
+                'driver_info'   => $validated['driver_info'] ?? null,
+                'notes'         => $validated['notes'] ?? null,
+            ]);
+
+            // Selaraskan tanggal jurnal pengiriman agar buku besar & laporan tetap konsisten
+            Journal::where('reference_no', $delivery->sj_number)
+                ->update(['date' => $validated['delivery_date']]);
+
+            AuditLog::record(
+                'UBAH',
+                'Penjualan',
+                "Memperbarui Surat Jalan {$delivery->sj_number}",
+                'sale_deliveries',
+                $oldData,
+                $delivery->fresh()->toArray()
+            );
+
+            DB::commit();
+            $this->clearRelatedCaches();
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => "Surat Jalan {$delivery->sj_number} berhasil diperbarui.",
+                'data'    => $delivery->fresh()->load(['contact:id,name,address,phone', 'items.product:sku,name,unit', 'items.sale:id,reference_no,date,payment_status']),
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal memperbarui Surat Jalan: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    // DELETE /api/web/sales/deliveries/{id}
+    public function destroyDelivery(int $id): JsonResponse
+    {
+        DB::beginTransaction();
+        try {
+            $delivery = SaleDelivery::with(['items.saleItem'])
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            $oldData        = $delivery->toArray();
+            $sjNumber       = $delivery->sj_number;
+            $wasReturned    = $delivery->status === 'Diretur';
+            $touchedSaleIds = [];
+
+            foreach ($delivery->items as $dItem) {
+                // Jika SJ belum pernah diretur, kembalikan stok ke gudang asal & kurangi delivered_qty
+                if (!$wasReturned) {
+                    $this->restoreStockFromDeliveryItem($dItem);
+
+                    if ($dItem->sale_item_id) {
+                        $sItem = SaleItem::lockForUpdate()->find($dItem->sale_item_id);
+                        if ($sItem) {
+                            $sItem->update([
+                                'delivered_qty' => max(0, (int) $sItem->delivered_qty - (int) $dItem->quantity),
+                            ]);
+                        }
+                    }
+                }
+
+                $touchedSaleIds[$dItem->sale_id] = true;
+            }
+
+            // Hapus jurnal pengiriman (SJ) dan jurnal retur (jika SJ sebelumnya berstatus Diretur)
+            $refsToDelete = [$sjNumber];
+            if ($wasReturned && preg_match_all('/No\.\s*Retur:\s*([^\s)]+)/i', (string) ($delivery->notes ?? ''), $retMatches)) {
+                foreach ($retMatches[1] as $retRef) {
+                    $refsToDelete[] = trim($retRef);
+                }
+            }
+
+            $journals = Journal::whereIn('reference_no', array_unique($refsToDelete))->get(['id']);
+            foreach ($journals as $journal) {
+                JournalEntry::where('journal_id', $journal->id)->delete();
+                $journal->delete();
+            }
+
+            SaleDeliveryItem::where('sale_delivery_id', $delivery->id)->delete();
+            $delivery->delete();
+
+            // Sinkronisasi ulang status pengiriman semua Invoice terkait
+            foreach (array_keys($touchedSaleIds) as $sId) {
+                $saleToSync = Sale::lockForUpdate()->find($sId);
+                if ($saleToSync) {
+                    $this->syncSaleStatuses($saleToSync);
+                }
+            }
+
+            AuditLog::record(
+                'HAPUS',
+                'Penjualan',
+                "Menghapus Surat Jalan {$sjNumber} (stok & jurnal terkait telah dibatalkan)",
+                'sale_deliveries',
+                $oldData,
+                null
+            );
+
+            DB::commit();
+            $this->clearRelatedCaches();
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => "Surat Jalan {$sjNumber} berhasil dihapus. Stok gudang, jurnal, dan status pengiriman Invoice telah dikembalikan.",
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal menghapus Surat Jalan: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    // ==================== EDIT & HAPUS PEMBAYARAN INVOICE ====================
+
+    // PUT /api/web/sales/payments/{paymentId}
+    public function updatePayment(Request $request, int $paymentId): JsonResponse
+    {
+        $validated = $request->validate([
+            'date'            => 'required|date',
+            'payment_account' => 'required|exists:accounts,code',
+            'amount'          => 'required|numeric|min:1',
+            'payment_type'    => 'required|in:DP,Cicilan,Pelunasan',
+            'notes'           => 'nullable|string|max:255',
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $payment = SalePayment::lockForUpdate()->findOrFail($paymentId);
+            $sale    = Sale::lockForUpdate()->findOrFail($payment->sale_id);
+
+            $otherPaid = (float) SalePayment::where('sale_id', $sale->id)
+                ->where('id', '!=', $payment->id)
+                ->sum('amount');
+
+            $newAmount = (float) $validated['amount'];
+            if (($otherPaid + $newAmount) > ((float) $sale->total + 1)) {
+                DB::rollBack();
+                $maxAllowed = max(0, (float) $sale->total - $otherPaid);
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Nominal melebihi sisa tagihan. Maksimal yang dapat diinput: Rp ' . number_format($maxAllowed, 0, ',', '.'),
+                ], 422);
+            }
+
+            $bankAcc = Account::where('code', $validated['payment_account'])->where('is_header', false)->first(['code', 'name']);
+            $arAcc   = Account::where('code', 'LIKE', '12%')->where('is_header', false)->first(['code']);
+
+            if (!$bankAcc || !$arAcc) {
+                DB::rollBack();
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Akun Kas/Bank atau Akun Piutang Usaha (12%) tidak ditemukan di CoA.',
+                ], 422);
+            }
+
+            $oldPayment = $payment->toArray();
+
+            $payment->update([
+                'date'                 => $validated['date'],
+                'payment_account_code' => $validated['payment_account'],
+                'amount'               => $newAmount,
+                'payment_type'         => $validated['payment_type'],
+                'notes'                => $validated['notes'] ?? null,
+            ]);
+
+            // Perbarui jurnal pembayaran (GKP)
+            if (!empty($payment->reference_no)) {
+                $journal = Journal::where('reference_no', $payment->reference_no)->first();
+                if ($journal) {
+                    $journal->update([
+                        'date'        => $validated['date'],
+                        'description' => "{$validated['payment_type']} Invoice " . ($sale->reference_no ?: "SO #{$sale->id}") . " ({$bankAcc->name}) - Ref: {$payment->reference_no}",
+                    ]);
+                    JournalEntry::where('journal_id', $journal->id)->delete();
+                    JournalEntry::insert([
+                        ['journal_id' => $journal->id, 'account_code' => $bankAcc->code, 'debit' => $newAmount, 'credit' => 0],
+                        ['journal_id' => $journal->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $newAmount],
+                    ]);
+                }
+            }
+
+            $totalPaidNow = min((float) $sale->total, $otherPaid + $newAmount);
+            $latestPay    = SalePayment::where('sale_id', $sale->id)->orderByDesc('date')->orderByDesc('id')->first();
+
+            $sale->update([
+                'paid_amount'          => $totalPaidNow,
+                'payment_account_code' => $latestPay?->payment_account_code,
+            ]);
+            $this->syncSaleStatuses($sale);
+
+            AuditLog::record(
+                'UBAH',
+                'Penjualan',
+                "Memperbarui pembayaran ({$payment->reference_no}) pada " . ($sale->reference_no ?: "SO #{$sale->id}") . " menjadi Rp " . number_format($newAmount, 0, ',', '.') . " via {$bankAcc->name}",
+                'sale_payments',
+                $oldPayment,
+                $payment->fresh()->toArray()
+            );
+
+            DB::commit();
+            $this->clearRelatedCaches();
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => 'Data pembayaran dan jurnal kas/bank berhasil diperbarui.',
+                'data'    => $sale->fresh()->load('payments.paymentAccount:code,name'),
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal memperbarui pembayaran: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    // DELETE /api/web/sales/payments/{paymentId}
+    public function destroyPayment(int $paymentId): JsonResponse
+    {
+        DB::beginTransaction();
+        try {
+            $payment    = SalePayment::lockForUpdate()->findOrFail($paymentId);
+            $sale       = Sale::lockForUpdate()->findOrFail($payment->sale_id);
+            $oldPayment = $payment->toArray();
+            $payRef     = $payment->reference_no;
+
+            if (!empty($payRef)) {
+                $journals = Journal::where('reference_no', $payRef)->get(['id']);
+                foreach ($journals as $journal) {
+                    JournalEntry::where('journal_id', $journal->id)->delete();
+                    $journal->delete();
+                }
+            }
+
+            $payment->delete();
+
+            $remainingPaid = (float) SalePayment::where('sale_id', $sale->id)->sum('amount');
+            $latestPay     = SalePayment::where('sale_id', $sale->id)->orderByDesc('date')->orderByDesc('id')->first();
+
+            $sale->update([
+                'paid_amount'          => $remainingPaid,
+                'payment_account_code' => $latestPay?->payment_account_code,
+            ]);
+            $this->syncSaleStatuses($sale);
+
+            AuditLog::record(
+                'HAPUS',
+                'Penjualan',
+                "Menghapus pembayaran ({$payRef}) sebesar Rp " . number_format((float) $oldPayment['amount'], 0, ',', '.') . " dari " . ($sale->reference_no ?: "SO #{$sale->id}"),
+                'sale_payments',
+                $oldPayment,
+                null
+            );
+
+            DB::commit();
+            $this->clearRelatedCaches();
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => 'Pembayaran dan jurnal terkait berhasil dihapus. Status tagihan telah disesuaikan kembali.',
+                'data'    => $sale->fresh()->load('payments.paymentAccount:code,name'),
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal menghapus pembayaran: ' . $e->getMessage(),
             ], 500);
         }
     }

@@ -104,16 +104,39 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/approvals/{type}/{id}/approve', [WebApprovalController::class, 'approve']);
     Route::post('/approvals/{type}/{id}/reject', [WebApprovalController::class, 'reject']);
 
+    // Route::get('/sales', [SaleController::class, 'index']);
+    // Route::post('/sales', [SaleController::class, 'store']);
+    // Route::get('/sales/overview', [SaleController::class, 'overview']);
+    // Route::get('/sales/deliveries', [SaleController::class, 'showDeliveries']);
+    // Route::post('/sales/deliveries', [SaleController::class, 'deliver']); // Buat SJ baru (Partial + Multi-Invoice)
+    // Route::post('/sales/deliveries/{id}/return', [SaleController::class, 'returnDelivery']); // Retur per SJ
+    // Route::get('/sales/invoices', [SaleController::class, 'showInvoices']);
+    // Route::get('/sales/aging', [SaleController::class, 'receivableAging']);
+    // Route::get('/sales/efaktur', [SaleController::class, 'exportEfaktur']);
+    // Route::get('/sales/{id}', [SaleController::class, 'show']);
+    // Route::post('/sales/{id}/deliver', [SaleController::class, 'deliver']);
+    // Route::post('/sales/{id}/invoice', [SaleController::class, 'invoice']);
+    // Route::post('/sales/{id}/approve', [SaleController::class, 'approve']);
+    // Route::post('/sales/{id}/reject', [SaleController::class, 'reject']);
+    // Route::post('/sales/{id}/return', [SaleController::class, 'processReturn']);
+    // Route::post('/sales/{id}/convert', [SaleController::class, 'convertToSo']);
+
     Route::get('/sales', [SaleController::class, 'index']);
     Route::post('/sales', [SaleController::class, 'store']);
     Route::get('/sales/overview', [SaleController::class, 'overview']);
     Route::get('/sales/deliveries', [SaleController::class, 'showDeliveries']);
-    Route::post('/sales/deliveries', [SaleController::class, 'deliver']); // Buat SJ baru (Partial + Multi-Invoice)
-    Route::post('/sales/deliveries/{id}/return', [SaleController::class, 'returnDelivery']); // Retur per SJ
+    Route::post('/sales/deliveries', [SaleController::class, 'deliver']);
+    Route::put('/sales/deliveries/{id}', [SaleController::class, 'updateDelivery']);
+    Route::delete('/sales/deliveries/{id}', [SaleController::class, 'destroyDelivery']);
+    Route::post('/sales/deliveries/{id}/return', [SaleController::class, 'returnDelivery']);
     Route::get('/sales/invoices', [SaleController::class, 'showInvoices']);
+    Route::put('/sales/payments/{paymentId}', [SaleController::class, 'updatePayment']);
+    Route::delete('/sales/payments/{paymentId}', [SaleController::class, 'destroyPayment']);
     Route::get('/sales/aging', [SaleController::class, 'receivableAging']);
     Route::get('/sales/efaktur', [SaleController::class, 'exportEfaktur']);
     Route::get('/sales/{id}', [SaleController::class, 'show']);
+    Route::put('/sales/{id}', [SaleController::class, 'update']);
+    Route::delete('/sales/{id}', [SaleController::class, 'destroy']);
     Route::post('/sales/{id}/deliver', [SaleController::class, 'deliver']);
     Route::post('/sales/{id}/invoice', [SaleController::class, 'invoice']);
     Route::post('/sales/{id}/approve', [SaleController::class, 'approve']);
