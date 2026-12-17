@@ -1331,9 +1331,37 @@ class JournalController extends Controller
             return ['saldoAwal' => $saldoAwal, 'journals' => collect()];
         }
 
+        // $journals = Journal::with([
+        //     'entries:id,journal_id,account_code,debit,credit',
+        //     'entries.account:code,name',
+        // ])
+        //     ->whereIn('id', $journalIDs)
+        //     ->orderBy('date', 'asc')
+        //     ->orderBy('id', 'asc')
+        //     ->get(['id', 'date', 'description', 'reference_no'])
+        //     ->map(function ($j) {
+        //         return [
+        //             'id'           => (int) $j->id,
+        //             'date'         => $j->date,
+        //             'description'  => $j->description,
+        //             'reference_no' => $j->reference_no,
+        //             'entries'      => $j->entries->map(fn($e) => [
+        //                 'id'           => (int) $e->id,
+        //                 'account_code' => $e->account_code,
+        //                 'debit'        => (float) $e->debit,
+        //                 'credit'       => (float) $e->credit,
+        //                 'account'      => $e->account ? [
+        //                     'code' => $e->account->code,
+        //                     'name' => $e->account->name,
+        //                 ] : null,
+        //             ])->values(),
+        //         ];
+        //     })
+        //     ->values();
+
         $journals = Journal::with([
-            'entries:id,journal_id,account_code,debit,credit',
-            'entries.account:code,name',
+            'entries:id,journal_id,account_code,debit,credit,is_reconciled',
+            'entries.account:code,name,normal_balance',
         ])
             ->whereIn('id', $journalIDs)
             ->orderBy('date', 'asc')
@@ -1346,13 +1374,15 @@ class JournalController extends Controller
                     'description'  => $j->description,
                     'reference_no' => $j->reference_no,
                     'entries'      => $j->entries->map(fn($e) => [
-                        'id'           => (int) $e->id,
-                        'account_code' => $e->account_code,
-                        'debit'        => (float) $e->debit,
-                        'credit'       => (float) $e->credit,
-                        'account'      => $e->account ? [
-                            'code' => $e->account->code,
-                            'name' => $e->account->name,
+                        'id'            => (int) $e->id,
+                        'account_code'  => $e->account_code,
+                        'debit'         => (float) $e->debit,
+                        'credit'        => (float) $e->credit,
+                        'is_reconciled' => (bool) ($e->is_reconciled ?? false),
+                        'account'       => $e->account ? [
+                            'code'           => $e->account->code,
+                            'name'           => $e->account->name,
+                            'normal_balance' => $e->account->normal_balance,
                         ] : null,
                     ])->values(),
                 ];
@@ -1369,7 +1399,7 @@ class JournalController extends Controller
         $startDate   = trim((string) $request->query('start_date', ''));
         $endDate     = trim((string) $request->query('end_date', ''));
 
-        $key = $this->cacheKey('index_' . md5("{$accountCode}|{$startDate}|{$endDate}"));
+        $key = $this->cacheKey('index_v2_' . md5("{$accountCode}|{$startDate}|{$endDate}"));
 
         if ($request->boolean('refresh')) {
             Cache::forget($key);
@@ -1409,7 +1439,7 @@ class JournalController extends Controller
         $endDate   = trim((string) $request->query('end_date', ''));
         $scope     = $request->query('scope', 'memorial') === 'all' ? 'all' : 'memorial';
 
-        $key = $this->cacheKey('memorial_' . md5("{$scope}|{$startDate}|{$endDate}"));
+        $key = $this->cacheKey('memorial_v2_' . md5("{$scope}|{$startDate}|{$endDate}"));
 
         if ($request->boolean('refresh')) {
             Cache::forget($key);
@@ -1422,9 +1452,53 @@ class JournalController extends Controller
 
             $endNextDay = $endDate !== '' ? Carbon::parse($endDate)->addDay()->toDateString() : '';
 
+            // $query = Journal::with([
+            //     'entries:id,journal_id,account_code,debit,credit',
+            //     'entries.account:code,name',
+            // ])
+            //     ->select(['id', 'date', 'description', 'reference_no'])
+            //     ->when($scope === 'memorial', function ($q) {
+            //         $q->where(function ($sub) {
+            //             $sub->where('reference_no', 'LIKE', 'MEM-%')
+            //                 ->orWhere('reference_no', 'LIKE', 'JU-%')
+            //                 ->orWhere('reference_no', 'LIKE', 'OB-%');
+            //         });
+            //     })
+            //     ->when($startDate !== '', fn($q) => $q->where('date', '>=', $startDate))
+            //     ->when($endNextDay !== '', fn($q) => $q->where('date', '<', $endNextDay))
+            //     ->orderByDesc('date')
+            //     ->orderByDesc('id');
+
+            // if ($startDate === '' && $endDate === '') {
+            //     $query->limit(200);
+            // }
+
+            // $journals = $query->get()->map(function ($j) {
+            //     $entries = $j->entries->map(fn($e) => [
+            //         'id'           => (int) $e->id,
+            //         'account_code' => $e->account_code,
+            //         'debit'        => (float) $e->debit,
+            //         'credit'       => (float) $e->credit,
+            //         'account'      => $e->account ? [
+            //             'code' => $e->account->code,
+            //             'name' => $e->account->name,
+            //         ] : null,
+            //     ])->values();
+
+            //     return [
+            //         'id'           => (int) $j->id,
+            //         'date'         => $j->date,
+            //         'description'  => $j->description,
+            //         'reference_no' => $j->reference_no,
+            //         'total_debit'  => (float) $entries->sum('debit'),
+            //         'total_credit' => (float) $entries->sum('credit'),
+            //         'entries'      => $entries,
+            //     ];
+            // })->values();
+
             $query = Journal::with([
-                'entries:id,journal_id,account_code,debit,credit',
-                'entries.account:code,name',
+                'entries:id,journal_id,account_code,debit,credit,is_reconciled',
+                'entries.account:code,name,normal_balance',
             ])
                 ->select(['id', 'date', 'description', 'reference_no'])
                 ->when($scope === 'memorial', function ($q) {
@@ -1445,13 +1519,15 @@ class JournalController extends Controller
 
             $journals = $query->get()->map(function ($j) {
                 $entries = $j->entries->map(fn($e) => [
-                    'id'           => (int) $e->id,
-                    'account_code' => $e->account_code,
-                    'debit'        => (float) $e->debit,
-                    'credit'       => (float) $e->credit,
-                    'account'      => $e->account ? [
-                        'code' => $e->account->code,
-                        'name' => $e->account->name,
+                    'id'            => (int) $e->id,
+                    'account_code'  => $e->account_code,
+                    'debit'         => (float) $e->debit,
+                    'credit'        => (float) $e->credit,
+                    'is_reconciled' => (bool) ($e->is_reconciled ?? false),
+                    'account'       => $e->account ? [
+                        'code'           => $e->account->code,
+                        'name'           => $e->account->name,
+                        'normal_balance' => $e->account->normal_balance,
                     ] : null,
                 ])->values();
 
@@ -1810,7 +1886,7 @@ class JournalController extends Controller
                     ->where('journals.date', '<', $nextMonthStart)
                     ->selectRaw(
                         'COALESCE(SUM(journal_entries.debit) - SUM(journal_entries.credit), 0) as system_balance, ' .
-                        'COALESCE(SUM(CASE WHEN journals.date < ? AND journal_entries.is_reconciled = 1 THEN journal_entries.debit - journal_entries.credit ELSE 0 END), 0) as beginning_reconciled',
+                            'COALESCE(SUM(CASE WHEN journals.date < ? AND journal_entries.is_reconciled = 1 THEN journal_entries.debit - journal_entries.credit ELSE 0 END), 0) as beginning_reconciled',
                         [$startOfMonth]
                     )
                     ->first();
