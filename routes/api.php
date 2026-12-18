@@ -245,14 +245,25 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/fixed-assets/depreciate-all', [FixedAssetController::class, 'depreciateAll']);
     Route::post('/fixed-assets/{id}/depreciate', [FixedAssetController::class, 'depreciate']);
 
+    // Route::get('/journals/export', [JournalController::class, 'export']);
+    // Route::get('/journals/ledger', [JournalController::class, 'ledger']);
+    // Route::get('/journals/reconciliation', [JournalController::class, 'reconciliation']);
+    // Route::post('/journals/reconciliation/save', [JournalController::class, 'saveReconciliation']);
+    // Route::post('/journals/reconciliation/adjust', [JournalController::class, 'reconciliationAdjust']);
+    // Route::get('/journals', [JournalController::class, 'index']);
+    // Route::post('/journals', [JournalController::class, 'store']);
+    // Route::get('/journals/memorial', [JournalController::class, 'memorialIndex']);
+
     Route::get('/journals/export', [JournalController::class, 'export']);
     Route::get('/journals/ledger', [JournalController::class, 'ledger']);
     Route::get('/journals/reconciliation', [JournalController::class, 'reconciliation']);
     Route::post('/journals/reconciliation/save', [JournalController::class, 'saveReconciliation']);
     Route::post('/journals/reconciliation/adjust', [JournalController::class, 'reconciliationAdjust']);
+    Route::get('/journals/memorial', [JournalController::class, 'memorialIndex']);
     Route::get('/journals', [JournalController::class, 'index']);
     Route::post('/journals', [JournalController::class, 'store']);
-    Route::get('/journals/memorial', [JournalController::class, 'memorialIndex']);
+    Route::put('/journals/{id}', [JournalController::class, 'update'])->whereNumber('id');
+    Route::delete('/journals/{id}', [JournalController::class, 'destroy'])->whereNumber('id');
 
     Route::get('/accounts/export', [AccountController::class, 'export']);
     Route::get('/accounts', [AccountController::class, 'index']);
