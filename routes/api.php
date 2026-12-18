@@ -144,14 +144,34 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/sales/{id}/return', [SaleController::class, 'processReturn']);
     Route::post('/sales/{id}/convert', [SaleController::class, 'convertToSo']);
 
+    // Route::get('/purchases', [PurchaseController::class, 'index']);
+    // Route::post('/purchases', [PurchaseController::class, 'store']);
+    // Route::get('/purchases/overview', [PurchaseController::class, 'overview']);
+    // Route::get('/purchases/deliveries', [PurchaseController::class, 'showDeliveries']);
+    // Route::get('/purchases/bills', [PurchaseController::class, 'showBills']);
+    // Route::get('/purchases/aging', [PurchaseController::class, 'payableAging']);
+    // Route::get('/purchases/{id}', [PurchaseController::class, 'show']);
+    // Route::post('/purchases/{id}/receive', [PurchaseController::class, 'receive']);
+    // Route::post('/purchases/{id}/bill', [PurchaseController::class, 'bill']);
+    // Route::post('/purchases/{id}/approve', [PurchaseController::class, 'approve']);
+    // Route::post('/purchases/{id}/reject', [PurchaseController::class, 'reject']);
+    // Route::post('/purchases/{id}/return', [PurchaseController::class, 'processReturn']);
+    // Route::post('/purchases/{id}/convert', [PurchaseController::class, 'convertToPo']);
+
     Route::get('/purchases', [PurchaseController::class, 'index']);
     Route::post('/purchases', [PurchaseController::class, 'store']);
     Route::get('/purchases/overview', [PurchaseController::class, 'overview']);
     Route::get('/purchases/deliveries', [PurchaseController::class, 'showDeliveries']);
     Route::get('/purchases/bills', [PurchaseController::class, 'showBills']);
+    Route::put('/purchases/payments/{paymentId}', [PurchaseController::class, 'updatePayment']);
+    Route::delete('/purchases/payments/{paymentId}', [PurchaseController::class, 'destroyPayment']);
     Route::get('/purchases/aging', [PurchaseController::class, 'payableAging']);
     Route::get('/purchases/{id}', [PurchaseController::class, 'show']);
+    Route::put('/purchases/{id}', [PurchaseController::class, 'update']);
+    Route::delete('/purchases/{id}', [PurchaseController::class, 'destroy']);
     Route::post('/purchases/{id}/receive', [PurchaseController::class, 'receive']);
+    Route::put('/purchases/{id}/delivery', [PurchaseController::class, 'updateDelivery']);
+    Route::delete('/purchases/{id}/receive', [PurchaseController::class, 'cancelReceive']);
     Route::post('/purchases/{id}/bill', [PurchaseController::class, 'bill']);
     Route::post('/purchases/{id}/approve', [PurchaseController::class, 'approve']);
     Route::post('/purchases/{id}/reject', [PurchaseController::class, 'reject']);
