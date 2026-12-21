@@ -266,8 +266,15 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::put('/journals/{id}', [JournalController::class, 'update'])->whereNumber('id');
     Route::delete('/journals/{id}', [JournalController::class, 'destroy'])->whereNumber('id');
 
+    // Route::get('/accounts/export', [AccountController::class, 'export']);
+    // Route::get('/accounts', [AccountController::class, 'index']);
+    // Route::post('/accounts', [AccountController::class, 'store']);
+    // Route::put('/accounts/{code}', [AccountController::class, 'update']);
+    // Route::delete('/accounts/{code}', [AccountController::class, 'destroy']);
+
     Route::get('/accounts/export', [AccountController::class, 'export']);
     Route::get('/accounts', [AccountController::class, 'index']);
+    Route::get('/accounts/{code}/activities', [AccountController::class, 'activities']);
     Route::post('/accounts', [AccountController::class, 'store']);
     Route::put('/accounts/{code}', [AccountController::class, 'update']);
     Route::delete('/accounts/{code}', [AccountController::class, 'destroy']);

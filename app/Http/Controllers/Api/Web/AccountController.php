@@ -751,6 +751,342 @@ class AccountController extends Controller
         }
     }
 
+    /**
+     * Kumpulkan seluruh kode akun detail yang berada di bawah sebuah akun Header
+     * (mengikuti aturan hierarki level yang sama dengan buildCoaData).
+     */
+    private function resolveTargetAccountCodes(Account $account): array
+    {
+        if (!$account->is_header) {
+            return [$account->code];
+        }
+
+        $allAccounts = DB::table('accounts')
+            ->orderBy('code', 'asc')
+            ->get(['code', 'is_header', 'level']);
+
+        $codes      = [$account->code];
+        $collecting = false;
+        $parentLvl  = (int) $account->level;
+
+        foreach ($allAccounts as $row) {
+            if ($row->code === $account->code) {
+                $collecting = true;
+                continue;
+            }
+            if (!$collecting) {
+                continue;
+            }
+            if ((int) $row->level <= $parentLvl) {
+                break;
+            }
+            if (!(bool) $row->is_header) {
+                $codes[] = $row->code;
+            }
+        }
+
+        return array_values(array_unique($codes));
+    }
+
+    private function resolveEffectiveNormalBalance(string $code, ?string $pos): string
+    {
+        if ($pos === 'D' || $pos === 'K') {
+            return $pos;
+        }
+
+        if (
+            str_starts_with($code, '3') ||
+            str_starts_with($code, '4') ||
+            str_starts_with($code, '5') ||
+            str_starts_with($code, '21')
+        ) {
+            return 'K';
+        }
+
+        return 'D';
+    }
+
+    private function detectActivitySource(?string $refNo, ?string $description): string
+    {
+        $ref  = strtoupper(trim((string) ($refNo ?? '')));
+        $desc = mb_strtolower(trim((string) ($description ?? '')));
+
+        if (str_starts_with($ref, 'PAY-EXP-') || str_starts_with($ref, 'EXP-') || str_contains($ref, 'KBD')) {
+            return 'Biaya / KBD';
+        }
+        if (str_contains($ref, '/GKP/')) {
+            return 'Pembayaran Penjualan';
+        }
+        if (str_contains($ref, '/SJ/')) {
+            return 'Pengiriman Penjualan';
+        }
+        if (str_contains($ref, '/SO/')) {
+            return 'Penjualan';
+        }
+        if (str_contains($ref, '/PI/')) {
+            return 'Pembayaran Pembelian';
+        }
+        if (str_starts_with($ref, 'RCV-P-')) {
+            return 'Penerimaan Pembelian';
+        }
+        if (str_contains($ref, '/PO/')) {
+            return 'Pembelian';
+        }
+        if (str_contains($ref, '/RET/')) {
+            return 'Retur';
+        }
+        if (str_starts_with($ref, 'MEM-') || str_starts_with($ref, 'JU-') || str_starts_with($ref, 'OB-')) {
+            return 'Jurnal Memorial';
+        }
+        if (str_starts_with($ref, 'ADJ-BNK-')) {
+            return 'Rekonsiliasi Bank';
+        }
+        if (str_starts_with($ref, 'IN-') || str_starts_with($ref, 'ADJ-')) {
+            return 'Inventori / Stok';
+        }
+        if (str_starts_with($ref, 'PAYROLL-') || str_starts_with($ref, 'GAJI-')) {
+            return 'Penggajian';
+        }
+        if (str_starts_with($ref, 'DEPR-') || str_starts_with($ref, 'FA-')) {
+            return 'Aset Tetap';
+        }
+        if (str_contains($desc, 'saldo awal')) {
+            return 'Saldo Awal';
+        }
+
+        return 'Jurnal Umum / Mutasi';
+    }
+
+    // GET /api/web/accounts/{code}/activities?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD
+    public function activities(Request $request, string $code): JsonResponse
+    {
+        if (!CompanySetting::canAction('R', 'Akun CoA')) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Akses ditolak: Anda tidak memiliki izin melihat detail aktivitas akun CoA.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'start_date' => 'nullable|date',
+            'end_date'   => 'nullable|date|after_or_equal:start_date',
+        ]);
+
+        $account         = Account::findOrFail($code);
+        $startDate       = (string) ($validated['start_date'] ?? '');
+        $endDate         = (string) ($validated['end_date'] ?? '');
+        $targetCodes     = $this->resolveTargetAccountCodes($account);
+        $effectiveNormal = $this->resolveEffectiveNormalBalance($account->code, $account->normal_balance);
+
+        // 1. Hitung Saldo Awal (akumulasi sebelum start_date)
+        $openingDebit   = 0.0;
+        $openingCredit  = 0.0;
+        $openingBalance = 0.0;
+
+        if ($startDate !== '') {
+            $openingAgg = DB::table('journal_entries as je')
+                ->join('journals as j', 'je.journal_id', '=', 'j.id')
+                ->whereIn('je.account_code', $targetCodes)
+                ->where('j.date', '<', $startDate)
+                ->selectRaw('COALESCE(SUM(je.debit), 0) as total_debit, COALESCE(SUM(je.credit), 0) as total_credit')
+                ->first();
+
+            $openingDebit   = (float) ($openingAgg->total_debit ?? 0);
+            $openingCredit  = (float) ($openingAgg->total_credit ?? 0);
+            $openingBalance = $effectiveNormal === 'K'
+                ? ($openingCredit - $openingDebit)
+                : ($openingDebit - $openingCredit);
+        }
+
+        // 2. Ambil seluruh aktivitas jurnal terkait akun ini (diurutkan kronologis)
+        $entriesQuery = DB::table('journal_entries as je')
+            ->join('journals as j', 'je.journal_id', '=', 'j.id')
+            ->leftJoin('accounts as a', 'je.account_code', '=', 'a.code')
+            ->whereIn('je.account_code', $targetCodes);
+
+        if ($startDate !== '') {
+            $entriesQuery->where('j.date', '>=', $startDate);
+        }
+        if ($endDate !== '') {
+            $entriesQuery->where('j.date', '<=', $endDate);
+        }
+
+        $rawEntries = $entriesQuery
+            ->orderBy('j.date', 'asc')
+            ->orderBy('j.id', 'asc')
+            ->orderBy('je.id', 'asc')
+            ->get([
+                'je.id as entry_id',
+                'je.journal_id',
+                'je.account_code',
+                'a.name as account_name',
+                'je.debit',
+                'je.credit',
+                'je.is_reconciled',
+                'j.date',
+                'j.reference_no',
+                'j.description',
+            ]);
+
+        // 3. Ambil seluruh akun lawan (contra accounts) dalam 1 query batch (tanpa N+1)
+        $journalIds = $rawEntries->pluck('journal_id')->unique()->values()->all();
+        $entriesByJournal = [];
+
+        if (!empty($journalIds)) {
+            $siblingEntries = DB::table('journal_entries as je')
+                ->leftJoin('accounts as a', 'je.account_code', '=', 'a.code')
+                ->whereIn('je.journal_id', $journalIds)
+                ->orderBy('je.id', 'asc')
+                ->get([
+                    'je.id',
+                    'je.journal_id',
+                    'je.account_code',
+                    'a.name as account_name',
+                    'je.debit',
+                    'je.credit',
+                ]);
+
+            foreach ($siblingEntries as $sib) {
+                $entriesByJournal[$sib->journal_id][] = [
+                    'id'           => (int) $sib->id,
+                    'account_code' => $sib->account_code,
+                    'account_name' => $sib->account_name ?? '-',
+                    'debit'        => (float) $sib->debit,
+                    'credit'       => (float) $sib->credit,
+                ];
+            }
+        }
+
+        // 4. Hitung mutasi & saldo berjalan per baris aktivitas
+        $runningBalance = $openingBalance;
+        $totalDebit     = 0.0;
+        $totalCredit    = 0.0;
+        $activities     = [];
+
+        foreach ($rawEntries as $row) {
+            $debit  = (float) $row->debit;
+            $credit = (float) $row->credit;
+            $totalDebit  += $debit;
+            $totalCredit += $credit;
+
+            $runningBalance += $effectiveNormal === 'K'
+                ? ($credit - $debit)
+                : ($debit - $credit);
+
+            $siblings = $entriesByJournal[$row->journal_id] ?? [];
+            $contras  = array_values(array_filter(
+                $siblings,
+                fn($s) => $s['id'] !== (int) $row->entry_id
+            ));
+
+            $activities[] = [
+                'entry_id'        => (int) $row->entry_id,
+                'journal_id'      => (int) $row->journal_id,
+                'date'            => $row->date,
+                'reference_no'    => $row->reference_no ?: "JRN-{$row->journal_id}",
+                'description'     => $row->description ?: '-',
+                'source'          => $this->detectActivitySource($row->reference_no, $row->description),
+                'account_code'    => $row->account_code,
+                'account_name'    => $row->account_name ?? '-',
+                'debit'           => $debit,
+                'credit'          => $credit,
+                'running_balance' => $runningBalance,
+                'is_reconciled'   => (bool) $row->is_reconciled,
+                'contra_accounts' => $contras,
+            ];
+        }
+
+        // 5. Deteksi pengajuan biaya yang masih berstatus Belum Dibayar (belum masuk jurnal)
+        $pendingExpenses = [];
+        if (Schema::hasTable('expenses')) {
+            $hasTaxCols = Schema::hasColumn('expenses', 'ppn_account_code')
+                && Schema::hasColumn('expenses', 'pph_account_code');
+
+            $expQuery = DB::table('expenses')
+                ->where(function ($q) {
+                    $q->whereNull('status')->orWhere('status', '!=', 'Lunas');
+                })
+                ->where(function ($q) use ($targetCodes, $hasTaxCols) {
+                    $q->whereIn('account_code', $targetCodes)
+                        ->orWhereIn('payment_code', $targetCodes);
+                    if ($hasTaxCols) {
+                        $q->orWhereIn('ppn_account_code', $targetCodes)
+                            ->orWhereIn('pph_account_code', $targetCodes);
+                    }
+                });
+
+            if ($startDate !== '') {
+                $expQuery->where('date', '>=', $startDate);
+            }
+            if ($endDate !== '') {
+                $expQuery->where('date', '<=', $endDate);
+            }
+
+            $expCols = [
+                'id', 'date', 'kbd_no', 'reference_no', 'account_code',
+                'status', 'amount', 'ppn_amount', 'pph_amount', 'description',
+            ];
+            if (Schema::hasColumn('expenses', 'reimbursement_title')) {
+                $expCols[] = 'reimbursement_title';
+            }
+
+            $pendingExpenses = $expQuery
+                ->orderByDesc('date')
+                ->orderByDesc('id')
+                ->get($expCols)
+                ->map(function ($e) {
+                    $amt = (float) ($e->amount ?? 0);
+                    $ppn = (float) ($e->ppn_amount ?? 0);
+                    $pph = (float) ($e->pph_amount ?? 0);
+
+                    return [
+                        'id'                  => (int) $e->id,
+                        'date'                => $e->date,
+                        'kbd_no'              => $e->kbd_no,
+                        'reference_no'        => $e->reference_no,
+                        'account_code'        => $e->account_code,
+                        'status'              => $e->status ?: 'Belum Dibayar',
+                        'amount'              => $amt,
+                        'ppn_amount'          => $ppn,
+                        'pph_amount'          => $pph,
+                        'net_amount'          => max(0, $amt + $ppn - $pph),
+                        'description'         => $e->description,
+                        'reimbursement_title' => $e->reimbursement_title ?? null,
+                    ];
+                })
+                ->values()
+                ->all();
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => [
+                'account' => [
+                    'code'           => $account->code,
+                    'name'           => $account->name,
+                    'isHeader'       => (bool) $account->is_header,
+                    'pos'            => $account->normal_balance,
+                    'effectivePos'   => $effectiveNormal,
+                    'level'          => (int) $account->level,
+                    'childCodeCount' => $account->is_header ? max(0, count($targetCodes) - 1) : 0,
+                ],
+                'filter' => [
+                    'start_date' => $startDate !== '' ? $startDate : null,
+                    'end_date'   => $endDate !== '' ? $endDate : null,
+                ],
+                'summary' => [
+                    'opening_balance' => $openingBalance,
+                    'total_debit'     => $totalDebit,
+                    'total_credit'    => $totalCredit,
+                    'ending_balance'  => $runningBalance,
+                    'activity_count'  => count($activities),
+                ],
+                'activities'      => $activities,
+                'pendingExpenses' => $pendingExpenses,
+            ],
+        ]);
+    }
+
     // GET /api/web/accounts/export?type=internal|pajak&format=csv|json
     public function export(Request $request)
     {
