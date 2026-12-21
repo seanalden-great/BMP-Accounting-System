@@ -2283,6 +2283,24 @@ class JournalController extends Controller
     }
 
     /**
+     * Urutkan baris entri dalam 1 jurnal secara konsisten:
+     * seluruh baris DEBIT di atas, diikuti seluruh baris KREDIT di bawah
+     * (urutan relatif antar-debit maupun antar-kredit tetap terjaga).
+     */
+    private function sortEntriesDebitFirst(Collection $entries): Collection
+    {
+        return $entries->values()->sortBy(function ($entry, $idx) {
+            $debit  = (float) (is_array($entry) ? ($entry['debit'] ?? 0) : ($entry->debit ?? 0));
+            $credit = (float) (is_array($entry) ? ($entry['credit'] ?? 0) : ($entry->credit ?? 0));
+
+            $sideRank = $debit > 0 ? 0 : ($credit > 0 ? 1 : 2);
+            $idRank   = (int) (is_array($entry) ? ($entry['id'] ?? $idx) : ($entry->id ?? $idx));
+
+            return sprintf('%d_%012d_%06d', $sideRank, $idRank, $idx);
+        })->values();
+    }
+
+    /**
      * Validasi ketat baris entri jurnal (Double-Entry, non-header COA, nominal valid, dan seimbang).
      */
     private function validateJournalEntries(array $rawEntries): array
@@ -2339,18 +2357,67 @@ class JournalController extends Controller
             ];
         }
 
+        $debitRows  = [];
+        $creditRows = [];
+        foreach ($validRows as $row) {
+            if ($row['debit'] > 0) {
+                $debitRows[] = $row;
+            } else {
+                $creditRows[] = $row;
+            }
+        }
+
+        // return [
+        //     'rows'        => $validRows,
+        //     'totalDebit'  => $totalDebit,
+        //     'totalCredit' => $totalCredit,
+        // ];
+
         return [
-            'rows'        => $validRows,
+            'rows'        => array_merge($debitRows, $creditRows),
             'totalDebit'  => $totalDebit,
             'totalCredit' => $totalCredit,
         ];
     }
 
+    // private function formatJournalPayload(Journal $j): array
+    // {
+    //     $lock = $this->inspectJournalLock($j->reference_no, $j->entries);
+
+    //     $entries = $j->entries->map(fn($e) => [
+    //         'id'            => (int) $e->id,
+    //         'account_code'  => $e->account_code,
+    //         'debit'         => (float) $e->debit,
+    //         'credit'        => (float) $e->credit,
+    //         'is_reconciled' => (bool) ($e->is_reconciled ?? false),
+    //         'account'       => $e->account ? [
+    //             'code'           => $e->account->code,
+    //             'name'           => $e->account->name,
+    //             'normal_balance' => $e->account->normal_balance,
+    //         ] : null,
+    //     ])->values();
+
+    //     return [
+    //         'id'            => (int) $j->id,
+    //         'date'          => $j->date,
+    //         'description'   => $j->description,
+    //         'reference_no'  => $j->reference_no,
+    //         'total_debit'   => (float) $entries->sum('debit'),
+    //         'total_credit'  => (float) $entries->sum('credit'),
+    //         'is_locked'     => $lock['is_locked'],
+    //         'is_reconciled' => $lock['is_reconciled'],
+    //         'source_module' => $lock['source_module'],
+    //         'lock_reason'   => $lock['lock_reason'],
+    //         'entries'       => $entries,
+    //     ];
+    // }
+
     private function formatJournalPayload(Journal $j): array
     {
-        $lock = $this->inspectJournalLock($j->reference_no, $j->entries);
+        $lock          = $this->inspectJournalLock($j->reference_no, $j->entries);
+        $sortedEntries = $this->sortEntriesDebitFirst($j->entries);
 
-        $entries = $j->entries->map(fn($e) => [
+        $entries = $sortedEntries->map(fn($e) => [
             'id'            => (int) $e->id,
             'account_code'  => $e->account_code,
             'debit'         => (float) $e->debit,
@@ -2436,7 +2503,7 @@ class JournalController extends Controller
         $startDate   = trim((string) $request->query('start_date', ''));
         $endDate     = trim((string) $request->query('end_date', ''));
 
-        $key = $this->cacheKey('index_v3_' . md5("{$accountCode}|{$startDate}|{$endDate}"));
+        $key = $this->cacheKey('index_v4_' . md5("{$accountCode}|{$startDate}|{$endDate}"));
 
         if ($request->boolean('refresh')) {
             Cache::forget($key);
@@ -2488,7 +2555,7 @@ class JournalController extends Controller
         $endDate   = trim((string) $request->query('end_date', ''));
         $scope     = $request->query('scope', 'memorial') === 'all' ? 'all' : 'memorial';
 
-        $key = $this->cacheKey('memorial_v3_' . md5("{$scope}|{$startDate}|{$endDate}"));
+        $key = $this->cacheKey('memorial_v4_' . md5("{$scope}|{$startDate}|{$endDate}"));
 
         if ($request->boolean('refresh')) {
             Cache::forget($key);
@@ -2907,9 +2974,50 @@ class JournalController extends Controller
                     echo '</tr>';
                 }
 
+                // foreach ($journals as $journal) {
+                //     foreach ($journal['entries'] as $entry) {
+                //         $isBankRow = ($entry['account_code'] == $bank->code);
+                //         if ($isBankRow) {
+                //             $runningBalance += ($entry['debit'] - $entry['credit']);
+                //         }
+
+                //         $desc = $journal['description'];
+                //         if (!empty($journal['reference_no']) && strpos($journal['description'], $journal['reference_no']) === false) {
+                //             $desc .= ' - ' . $journal['reference_no'];
+                //         }
+
+                //         $debit    = $entry['debit'] > 0 ? 'Rp ' . number_format($entry['debit'], 0, ',', '.') : '';
+                //         $credit   = $entry['credit'] > 0 ? 'Rp ' . number_format($entry['credit'], 0, ',', '.') : '';
+                //         $balColor = $runningBalance < 0 ? '#dc2626' : '#2563eb';
+                //         $balStr   = '';
+                //         if ($isBankRow) {
+                //             $balStr = $runningBalance < 0
+                //                 ? '(Rp ' . number_format(abs($runningBalance), 0, ',', '.') . ')'
+                //                 : 'Rp ' . number_format($runningBalance, 0, ',', '.');
+                //         }
+                //         $lawanName = $entry['account']['name'] ?? 'Tanpa Keterangan';
+
+                //         echo '<tr>';
+                //         echo '<td style="padding:8px; text-align:center;">' . $rowNumber++ . '</td>';
+                //         echo '<td style="padding:8px; text-align:center;">' . Carbon::parse($journal['date'])->format('d-M-Y') . '</td>';
+                //         echo '<td style="padding:8px;">' . e($desc) . '</td>';
+                //         echo '<td style="padding:8px; text-align:center; font-weight:bold;">' . e($entry['account_code']) . '</td>';
+                //         echo '<td style="padding:8px; text-align:right;">' . $debit . '</td>';
+                //         echo '<td style="padding:8px; text-align:right;">' . $credit . '</td>';
+                //         echo '<td style="padding:8px; text-align:right; font-weight:bold; color: ' . $balColor . ';">' . $balStr . '</td>';
+                //         echo '<td style="background-color: #ffffff; border:none;"></td>';
+                //         echo '<td style="padding:8px; text-align:center; color: #475569;">' . e($lawanName) . '</td>';
+                //         echo '</tr>';
+                //     }
+                // }
+
                 foreach ($journals as $journal) {
-                    foreach ($journal['entries'] as $entry) {
-                        $isBankRow = ($entry['account_code'] == $bank->code);
+                    $entryList  = array_values($journal['entries']->all());
+                    $entryCount = count($entryList);
+
+                    foreach ($entryList as $eIdx => $entry) {
+                        $isBankRow       = ($entry['account_code'] == $bank->code);
+                        $isLastInJournal = ($eIdx === $entryCount - 1);
                         if ($isBankRow) {
                             $runningBalance += ($entry['debit'] - $entry['credit']);
                         }
@@ -2929,17 +3037,18 @@ class JournalController extends Controller
                                 : 'Rp ' . number_format($runningBalance, 0, ',', '.');
                         }
                         $lawanName = $entry['account']['name'] ?? 'Tanpa Keterangan';
+                        $rowBorder = $isLastInJournal ? 'border-bottom: 2px solid #475569;' : '';
 
                         echo '<tr>';
-                        echo '<td style="padding:8px; text-align:center;">' . $rowNumber++ . '</td>';
-                        echo '<td style="padding:8px; text-align:center;">' . Carbon::parse($journal['date'])->format('d-M-Y') . '</td>';
-                        echo '<td style="padding:8px;">' . e($desc) . '</td>';
-                        echo '<td style="padding:8px; text-align:center; font-weight:bold;">' . e($entry['account_code']) . '</td>';
-                        echo '<td style="padding:8px; text-align:right;">' . $debit . '</td>';
-                        echo '<td style="padding:8px; text-align:right;">' . $credit . '</td>';
-                        echo '<td style="padding:8px; text-align:right; font-weight:bold; color: ' . $balColor . ';">' . $balStr . '</td>';
+                        echo '<td style="padding:8px; text-align:center; ' . $rowBorder . '">' . $rowNumber++ . '</td>';
+                        echo '<td style="padding:8px; text-align:center; ' . $rowBorder . '">' . Carbon::parse($journal['date'])->format('d-M-Y') . '</td>';
+                        echo '<td style="padding:8px; ' . $rowBorder . '">' . e($desc) . '</td>';
+                        echo '<td style="padding:8px; text-align:center; font-weight:bold; ' . $rowBorder . '">' . e($entry['account_code']) . '</td>';
+                        echo '<td style="padding:8px; text-align:right; ' . $rowBorder . '">' . $debit . '</td>';
+                        echo '<td style="padding:8px; text-align:right; ' . $rowBorder . '">' . $credit . '</td>';
+                        echo '<td style="padding:8px; text-align:right; font-weight:bold; color: ' . $balColor . '; ' . $rowBorder . '">' . $balStr . '</td>';
                         echo '<td style="background-color: #ffffff; border:none;"></td>';
-                        echo '<td style="padding:8px; text-align:center; color: #475569;">' . e($lawanName) . '</td>';
+                        echo '<td style="padding:8px; text-align:center; color: #475569; ' . $rowBorder . '">' . e($lawanName) . '</td>';
                         echo '</tr>';
                     }
                 }
