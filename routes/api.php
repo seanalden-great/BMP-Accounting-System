@@ -278,6 +278,7 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::post('/accounts', [AccountController::class, 'store']);
     Route::put('/accounts/{code}', [AccountController::class, 'update']);
     Route::delete('/accounts/{code}', [AccountController::class, 'destroy']);
+    Route::post('/accounts/{code}/toggle-report-exclude', [AccountController::class, 'toggleReportExclude']);
 
     Route::get('/contacts/export', [ContactController::class, 'export']);
     Route::get('/contacts', [ContactController::class, 'index']);

@@ -471,6 +471,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use App\Models\CompanySetting;
+use Illuminate\Support\Facades\Schema;
 
 class ReportController extends Controller
 {
@@ -484,9 +486,45 @@ class ReportController extends Controller
             (int) Cache::get('api_web_expenses_ver', 1),
             (int) Cache::get('api_web_fixed_assets_ver', 1),
             (int) Cache::get('api_web_inventory_ver', 1),
+            (int) Cache::get('api_web_accounts_ver', 1),
         ]);
 
         return "api_web_reports_v{$sig}_{$suffix}";
+    }
+
+    private ?bool $hasExcludeReportColumn = null;
+
+    private function supportsExcludeReportColumn(): bool
+    {
+        if ($this->hasExcludeReportColumn === null) {
+            $this->hasExcludeReportColumn = Schema::hasColumn('accounts', 'exclude_from_report');
+        }
+
+        return $this->hasExcludeReportColumn;
+    }
+
+    /**
+     * Daftar akun detail yang ditandai "Abaikan di Laporan" oleh pengguna.
+     */
+    private function getExcludedAccountsInfo(): array
+    {
+        if (!$this->supportsExcludeReportColumn()) {
+            return ['codes' => [], 'items' => []];
+        }
+
+        $rows = DB::table('accounts')
+            ->where('is_header', false)
+            ->where('exclude_from_report', true)
+            ->orderBy('code', 'asc')
+            ->get(['code', 'name']);
+
+        return [
+            'codes' => $rows->pluck('code')->all(),
+            'items' => $rows->map(fn($r) => [
+                'code' => $r->code,
+                'name' => $r->name,
+            ])->values()->all(),
+        ];
     }
 
     // Helper untuk menerjemahkan filter (Semua / Harian / Bulanan / Tahunan / Rentang)
@@ -553,6 +591,10 @@ class ReportController extends Controller
             ->join('journals', 'journal_entries.journal_id', '=', 'journals.id')
             ->join('accounts', 'journal_entries.account_code', '=', 'accounts.code')
             ->where('accounts.is_header', false);
+
+        if ($this->supportsExcludeReportColumn()) {
+            $query->where('accounts.exclude_from_report', false);
+        }
 
         if ($reportType === 'profit-loss') {
             $query->where(function ($q) {
@@ -642,9 +684,21 @@ class ReportController extends Controller
             'financing_out' => 0.0,
         ];
 
+        // $bankCodes = DB::table('accounts')
+        //     ->where(function ($q) {
+        //         $q->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
+        //     })
+        //     ->pluck('code')
+        //     ->all();
+
+        $excludedCodes = $this->getExcludedAccountsInfo()['codes'];
+
         $bankCodes = DB::table('accounts')
             ->where(function ($q) {
                 $q->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
+            })
+            ->when($this->supportsExcludeReportColumn(), function ($q) {
+                $q->where('exclude_from_report', false);
             })
             ->pluck('code')
             ->all();
@@ -687,9 +741,15 @@ class ReportController extends Controller
             }
         }
 
+        // foreach ($bankEntries as $bankEntry) {
+        //     $lawanCode = $lawanByJournal[$bankEntry->journal_id] ?? null;
+        //     if (!$lawanCode) {
+        //         continue;
+        //     }
+
         foreach ($bankEntries as $bankEntry) {
             $lawanCode = $lawanByJournal[$bankEntry->journal_id] ?? null;
-            if (!$lawanCode) {
+            if (!$lawanCode || in_array($lawanCode, $excludedCodes, true)) {
                 continue;
             }
 
@@ -767,6 +827,8 @@ class ReportController extends Controller
         }
 
         $payload = Cache::remember($key, now()->addSeconds(60), function () use ($reportType, $filter) {
+            $excluded         = $this->getExcludedAccountsInfo();
+            $excludedCodes    = $excluded['codes'];
             $data             = $this->buildFinancialData($filter['queryStart'], $filter['queryEnd'], $reportType);
             $detailPendapatan = [];
             $detailHPP        = [];
@@ -777,15 +839,24 @@ class ReportController extends Controller
                     ? Carbon::parse($filter['queryEnd'])->addDay()->toDateString()
                     : null;
 
+                // $detailRows = DB::table('journal_entries')
+                //     ->join('journals', 'journal_entries.journal_id', '=', 'journals.id')
+                //     ->where(function ($q) {
+                //         $q->where('journal_entries.account_code', 'LIKE', '5%')
+                //             ->orWhere('journal_entries.account_code', 'LIKE', '6%');
+                //     })
+                //     ->when($filter['queryStart'] && $endNextDay, function ($q) use ($filter, $endNextDay) {
+                //         $q->where('journals.date', '>=', $filter['queryStart'])
+                //             ->where('journals.date', '<', $endNextDay);
+                //     })
                 $detailRows = DB::table('journal_entries')
                     ->join('journals', 'journal_entries.journal_id', '=', 'journals.id')
                     ->where(function ($q) {
                         $q->where('journal_entries.account_code', 'LIKE', '5%')
                             ->orWhere('journal_entries.account_code', 'LIKE', '6%');
                     })
-                    ->when($filter['queryStart'] && $endNextDay, function ($q) use ($filter, $endNextDay) {
-                        $q->where('journals.date', '>=', $filter['queryStart'])
-                            ->where('journals.date', '<', $endNextDay);
+                    ->when(!empty($excludedCodes), function ($q) use ($excludedCodes) {
+                        $q->whereNotIn('journal_entries.account_code', $excludedCodes);
                     })
                     ->orderByDesc('journals.date')
                     ->orderByDesc('journal_entries.id')
@@ -834,8 +905,11 @@ class ReportController extends Controller
                 'filter'           => array_merge($filter, [
                     'displayLabel' => $balanceSheetPeriodLabel,
                 ]),
+                'excludedAccounts' => $excluded['items'],
             ];
         });
+
+        $payload['canManageExcluded'] = CompanySetting::canAction('U', 'Akun CoA');
 
         return response()->json([
             'status' => 'success',
@@ -846,6 +920,8 @@ class ReportController extends Controller
     // GET /api/web/reports/export?type=profit-loss&format=excel|json&period=...
     public function export(Request $request)
     {
+        $excludedAccounts = $this->getExcludedAccountsInfo()['items'];
+
         Carbon::setLocale('id');
 
         $reportType = (string) $request->query('type', 'profit-loss');
@@ -915,10 +991,31 @@ class ReportController extends Controller
                 : 'Rp ' . number_format($val, 0, ',', '.');
 
             $callback = function () use (
-                $reportType, $reportTitle, $periodLabel, $printDate, $fmt,
-                $revenues, $cogs, $expenses, $totalRevenues, $totalCogs, $totalExpenses, $grossProfit, $netProfit,
-                $assets, $liabilities, $equities, $totalAssets, $totalLiabilities, $totalEquities, $liabilitiesAndEquity,
-                $cashFlowData, $netOperating, $netInvesting, $netFinancing, $netCashIncrease
+                $reportType,
+                $reportTitle,
+                $periodLabel,
+                $printDate,
+                $fmt,
+                $revenues,
+                $cogs,
+                $expenses,
+                $totalRevenues,
+                $totalCogs,
+                $totalExpenses,
+                $grossProfit,
+                $netProfit,
+                $assets,
+                $liabilities,
+                $equities,
+                $totalAssets,
+                $totalLiabilities,
+                $totalEquities,
+                $liabilitiesAndEquity,
+                $cashFlowData,
+                $netOperating,
+                $netInvesting,
+                $netFinancing,
+                $netCashIncrease
             ) {
                 echo '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>';
                 echo '<table border="0" style="font-family: Arial, sans-serif;">';
@@ -926,6 +1023,10 @@ class ReportController extends Controller
                 echo '<tr><th colspan="3" style="font-size:13px; font-weight:bold; text-align:center;">' . e($reportTitle) . '</th></tr>';
                 echo '<tr><td colspan="3" style="font-size:11px; font-weight:bold; text-align:center;">' . e($periodLabel) . '</td></tr>';
                 echo '<tr><td colspan="3" style="font-size:10px; text-align:center;">Dicetak pada: ' . e($printDate) . '</td></tr>';
+                if (!empty($excludedAccounts)) {
+                    $ignoredStr = implode(', ', array_map(fn($a) => "[{$a['code']}] {$a['name']}", $excludedAccounts));
+                    echo '<tr><td colspan="3" style="font-size:10px; text-align:center; color:#b45309;">Akun diabaikan: ' . e($ignoredStr) . '</td></tr>';
+                }
                 echo '<tr><td colspan="3"></td></tr></table>';
 
                 echo '<table border="1" style="font-family: Arial, sans-serif; font-size: 12px; border-collapse: collapse;">';
@@ -1022,7 +1123,8 @@ class ReportController extends Controller
                 'netOperating',
                 'netInvesting',
                 'netFinancing',
-                'netCashIncrease'
+                'netCashIncrease',
+                'excludedAccounts'
             ),
         ]);
     }

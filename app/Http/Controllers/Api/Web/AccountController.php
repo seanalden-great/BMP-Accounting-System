@@ -326,19 +326,33 @@ class AccountController extends Controller
 {
     private const CACHE_KEY = 'api_web_accounts_coa_v1';
 
+    private ?bool $hasExcludeReportColumn = null;
+
+    private function supportsExcludeReportColumn(): bool
+    {
+        if ($this->hasExcludeReportColumn === null) {
+            $this->hasExcludeReportColumn = Schema::hasColumn('accounts', 'exclude_from_report');
+        }
+
+        return $this->hasExcludeReportColumn;
+    }
+
     private function clearRelatedCaches(): void
     {
         Cache::forget(self::CACHE_KEY);
         Cache::forget('api_web_dashboard_v2');
         Cache::forget('api_web_global_notifications_v2');
 
-        foreach ([
-            'api_web_journals_ver',
-            'api_web_expenses_ver',
-            'api_web_fixed_assets_ver',
-            'api_web_purchases_ver',
-            'api_web_sales_ver',
-        ] as $verKey) {
+        foreach (
+            [
+                'api_web_accounts_ver',
+                'api_web_journals_ver',
+                'api_web_expenses_ver',
+                'api_web_fixed_assets_ver',
+                'api_web_purchases_ver',
+                'api_web_sales_ver',
+            ] as $verKey
+        ) {
             Cache::put($verKey, (int) Cache::get($verKey, 1) + 1, now()->addDays(7));
         }
     }
@@ -354,20 +368,41 @@ class AccountController extends Controller
             )
             ->groupBy('account_code');
 
+        // $accounts = DB::table('accounts')
+        //     ->leftJoinSub($sumsSub, 'je', function ($join) {
+        //         $join->on('accounts.code', '=', 'je.account_code');
+        //     })
+        //     ->orderBy('accounts.code', 'asc')
+        //     ->get([
+        //         'accounts.code',
+        //         'accounts.name',
+        //         'accounts.is_header',
+        //         'accounts.normal_balance',
+        //         'accounts.level',
+        //         DB::raw('COALESCE(je.total_debit, 0) as total_debit'),
+        //         DB::raw('COALESCE(je.total_credit, 0) as total_credit'),
+        //     ]);
+
+        $selectCols = [
+            'accounts.code',
+            'accounts.name',
+            'accounts.is_header',
+            'accounts.normal_balance',
+            'accounts.level',
+            DB::raw('COALESCE(je.total_debit, 0) as total_debit'),
+            DB::raw('COALESCE(je.total_credit, 0) as total_credit'),
+        ];
+
+        if ($this->supportsExcludeReportColumn()) {
+            $selectCols[] = 'accounts.exclude_from_report';
+        }
+
         $accounts = DB::table('accounts')
             ->leftJoinSub($sumsSub, 'je', function ($join) {
                 $join->on('accounts.code', '=', 'je.account_code');
             })
             ->orderBy('accounts.code', 'asc')
-            ->get([
-                'accounts.code',
-                'accounts.name',
-                'accounts.is_header',
-                'accounts.normal_balance',
-                'accounts.level',
-                DB::raw('COALESCE(je.total_debit, 0) as total_debit'),
-                DB::raw('COALESCE(je.total_credit, 0) as total_credit'),
-            ]);
+            ->get($selectCols);
 
         $rawRows          = [];
         $headerStack      = [];
@@ -393,6 +428,7 @@ class AccountController extends Controller
                 'level'    => $level,
                 'debit'    => $debit,
                 'kredit'   => $kredit,
+                'excludeFromReport' => (bool) ($acc->exclude_from_report ?? false),
             ];
 
             if ($isHeader) {
@@ -441,6 +477,7 @@ class AccountController extends Controller
                 'debit'    => $debit > 0 ? $debit : null,
                 'kredit'   => $kredit > 0 ? $kredit : null,
                 'sisa'     => $sisa,
+                'excludeFromReport' => $row['excludeFromReport'],
             ];
         }
 
@@ -494,10 +531,18 @@ class AccountController extends Controller
             'is_header'      => 'boolean',
             'normal_balance' => 'required|in:D,K,-',
             'level'          => 'required|integer|min:0|max:10',
+            'exclude_from_report' => 'sometimes|boolean'
         ]);
 
         try {
             $validated['is_header'] = $request->boolean('is_header');
+
+            if ($this->supportsExcludeReportColumn()) {
+                $validated['exclude_from_report'] = $request->boolean('exclude_from_report');
+            } else {
+                unset($validated['exclude_from_report']);
+            }
+
             $account                = Account::create($validated);
 
             AuditLog::record('MEMBUAT', 'Akun COA', "Membuat akun COA baru: [{$account->code}] {$account->name}");
@@ -646,6 +691,7 @@ class AccountController extends Controller
             'is_header'      => 'boolean',
             'normal_balance' => 'required|in:D,K,-',
             'level'          => 'required|integer|min:0|max:10',
+            'exclude_from_report' => 'sometimes|boolean',
         ]);
 
         $oldCode     = $account->code;
@@ -666,6 +712,10 @@ class AccountController extends Controller
                 'normal_balance' => $validated['normal_balance'],
                 'level'          => $validated['level'],
             ];
+
+            if ($this->supportsExcludeReportColumn() && $request->has('exclude_from_report')) {
+                $updateFields['exclude_from_report'] = $request->boolean('exclude_from_report');
+            }
 
             DB::table('accounts')
                 ->where('code', $oldCode)
@@ -747,6 +797,109 @@ class AccountController extends Controller
             return response()->json([
                 'status'  => 'error',
                 'message' => 'Gagal menghapus akun: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
+    /**
+     * Ambil seluruh kode akun di bawah sebuah Header (termasuk sub-header dan detail)
+     * agar toggle abaikan pada akun Header otomatis berlaku untuk seluruh sub-akunnya.
+     */
+    private function resolveSubtreeAccountCodes(Account $account): array
+    {
+        if (!$account->is_header) {
+            return [$account->code];
+        }
+
+        $allAccounts = DB::table('accounts')
+            ->orderBy('code', 'asc')
+            ->get(['code', 'level']);
+
+        $codes      = [$account->code];
+        $collecting = false;
+        $parentLvl  = (int) $account->level;
+
+        foreach ($allAccounts as $row) {
+            if ($row->code === $account->code) {
+                $collecting = true;
+                continue;
+            }
+            if (!$collecting) {
+                continue;
+            }
+            if ((int) $row->level <= $parentLvl) {
+                break;
+            }
+            $codes[] = $row->code;
+        }
+
+        return array_values(array_unique($codes));
+    }
+
+    // POST /api/web/accounts/{code}/toggle-report-exclude
+    public function toggleReportExclude(Request $request, string $code): JsonResponse
+    {
+        if (!CompanySetting::canAction('U', 'Akun CoA')) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Akses ditolak: Anda tidak memiliki izin mengubah pengaturan laporan akun CoA.',
+            ], 403);
+        }
+
+        if (!$this->supportsExcludeReportColumn()) {
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Kolom exclude_from_report belum tersedia di tabel accounts. Jalankan SQL migrasi terlebih dahulu.',
+            ], 422);
+        }
+
+        $account = Account::findOrFail($code);
+
+        $nextState = $request->has('exclude_from_report')
+            ? $request->boolean('exclude_from_report')
+            : !(bool) ($account->exclude_from_report ?? false);
+
+        $affectedCodes = $this->resolveSubtreeAccountCodes($account);
+
+        DB::beginTransaction();
+        try {
+            DB::table('accounts')
+                ->whereIn('code', $affectedCodes)
+                ->update(['exclude_from_report' => $nextState ? 1 : 0]);
+
+            $actionLabel = $nextState
+                ? 'Mengabaikan akun dari Laporan Keuangan'
+                : 'Mengikutsertakan kembali akun di Laporan Keuangan';
+            $extraInfo = count($affectedCodes) > 1
+                ? ' (beserta ' . (count($affectedCodes) - 1) . ' sub-akun)'
+                : '';
+
+            AuditLog::record(
+                'MENGUBAH',
+                'Akun COA',
+                "{$actionLabel}: [{$account->code}] {$account->name}{$extraInfo}"
+            );
+
+            DB::commit();
+            $this->clearRelatedCaches();
+
+            return response()->json([
+                'status'  => 'success',
+                'message' => $nextState
+                    ? "Akun [{$account->code}] {$account->name}{$extraInfo} kini diabaikan dari perhitungan Laporan Keuangan (tetap aktif di Jurnal & modul lainnya)."
+                    : "Akun [{$account->code}] {$account->name}{$extraInfo} kini diikutsertakan kembali di Laporan Keuangan.",
+                'data'    => [
+                    'code'                => $account->code,
+                    'exclude_from_report' => $nextState,
+                    'affected_codes'      => $affectedCodes,
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Gagal memperbarui status pengabaian akun: ' . $e->getMessage(),
             ], 500);
         }
     }
@@ -1023,8 +1176,16 @@ class AccountController extends Controller
             }
 
             $expCols = [
-                'id', 'date', 'kbd_no', 'reference_no', 'account_code',
-                'status', 'amount', 'ppn_amount', 'pph_amount', 'description',
+                'id',
+                'date',
+                'kbd_no',
+                'reference_no',
+                'account_code',
+                'status',
+                'amount',
+                'ppn_amount',
+                'pph_amount',
+                'description',
             ];
             if (Schema::hasColumn('expenses', 'reimbursement_title')) {
                 $expCols[] = 'reimbursement_title';

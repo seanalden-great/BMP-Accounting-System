@@ -19,7 +19,14 @@ class Account extends Model
         'name',
         'is_header',
         'normal_balance',
-        'level'
+        'level',
+        'exclude_from_report'
+    ];
+
+    protected $casts = [
+        'is_header'           => 'boolean',
+        'exclude_from_report' => 'boolean',
+        'level'               => 'integer',
     ];
 
     // Relasi ke JournalEntry (Opsional, tapi mempermudah query)
