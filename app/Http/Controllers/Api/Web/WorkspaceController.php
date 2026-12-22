@@ -3681,19 +3681,135 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class WorkspaceController extends Controller
 {
     private const MODULE_NAME = 'Workspace';
+
     private const PRESENCE_TTL_SECONDS = 45;
+
+    private ?bool $hasListExtendedCols = null;
+
+    private ?bool $hasCardArchivedCol = null;
+
+    private function supportsListExtendedColumns(): bool
+    {
+        if ($this->hasListExtendedCols === null) {
+            $this->hasListExtendedCols = Schema::hasColumn('workspace_lists', 'is_pinned')
+                && Schema::hasColumn('workspace_lists', 'is_archived')
+                && Schema::hasColumn('workspace_lists', 'watcher_ids')
+                && Schema::hasColumn('workspace_lists', 'automation_rules');
+        }
+
+        return $this->hasListExtendedCols;
+    }
+
+    private function supportsCardArchivedColumn(): bool
+    {
+        if ($this->hasCardArchivedCol === null) {
+            $this->hasCardArchivedCol = Schema::hasColumn('workspace_cards', 'is_archived');
+        }
+
+        return $this->hasCardArchivedCol;
+    }
+
+    private function applySortCardsInList(int $listId, string $sortBy): void
+    {
+        $query = WorkspaceCard::where('list_id', $listId);
+        if ($this->supportsCardArchivedColumn()) {
+            $query->where('is_archived', false);
+        }
+
+        switch ($sortBy) {
+            case 'newest':
+                $query->orderByDesc('created_at')->orderByDesc('id');
+                break;
+            case 'oldest':
+                $query->orderBy('created_at')->orderBy('id');
+                break;
+            case 'title_asc':
+                $query->orderByRaw('LOWER(title) ASC')->orderBy('id');
+                break;
+            case 'title_desc':
+                $query->orderByRaw('LOWER(title) DESC')->orderBy('id');
+                break;
+            case 'due_date':
+                $query->orderByRaw('CASE WHEN due_date IS NULL THEN 1 ELSE 0 END ASC')
+                    ->orderBy('due_date', 'asc')
+                    ->orderBy('id', 'asc');
+                break;
+            default:
+                $query->orderBy('position')->orderBy('id');
+                break;
+        }
+
+        $cards = $query->get(['id']);
+        foreach ($cards as $idx => $c) {
+            WorkspaceCard::where('id', $c->id)->update(['position' => $idx]);
+        }
+    }
+
+    /**
+     * Jalankan rule otomatisasi "when_card_added" saat kartu dibuat atau dipindahkan ke kolom ini.
+     */
+    private function runCardAddedAutomations(WorkspaceList $list, WorkspaceCard $card): void
+    {
+        if (! $this->supportsListExtendedColumns()) {
+            return;
+        }
+
+        $rules = is_array($list->automation_rules) ? $list->automation_rules : [];
+        if (empty($rules)) {
+            return;
+        }
+
+        $sortAfter = null;
+
+        foreach ($rules as $rule) {
+            if (($rule['enabled'] ?? true) === false) {
+                continue;
+            }
+            if (($rule['trigger'] ?? '') !== 'when_card_added') {
+                continue;
+            }
+
+            $actionType = (string) ($rule['action_type'] ?? '');
+            $actionValue = $rule['action_value'] ?? null;
+
+            if ($actionType === 'add_label' && is_string($actionValue) && $actionValue !== '') {
+                $labels = is_array($card->labels) ? $card->labels : [];
+                if (! in_array($actionValue, $labels, true)) {
+                    $labels[] = $actionValue;
+                    $card->update(['labels' => $labels]);
+                }
+            } elseif ($actionType === 'assign_member' && is_numeric($actionValue)) {
+                $assignees = is_array($card->assignee_ids) ? array_map('intval', $card->assignee_ids) : [];
+                $uid = (int) $actionValue;
+                if (! in_array($uid, $assignees, true)) {
+                    $assignees[] = $uid;
+                    $card->update(['assignee_ids' => $assignees]);
+                }
+            } elseif ($actionType === 'mark_complete') {
+                $card->update(['is_completed' => true]);
+            } elseif ($actionType === 'sort_by' && is_string($actionValue) && $actionValue !== '') {
+                $sortAfter = $actionValue;
+            }
+        }
+
+        if ($sortAfter !== null) {
+            $this->applySortCardsInList($list->id, $sortAfter);
+            $card->refresh();
+        }
+    }
 
     private function workspacePermissions(): array
     {
         return [
             'can_create' => CompanySetting::canAction('C', self::MODULE_NAME),
-            'can_read'   => CompanySetting::canAction('R', self::MODULE_NAME),
+            'can_read' => CompanySetting::canAction('R', self::MODULE_NAME),
             'can_update' => CompanySetting::canAction('U', self::MODULE_NAME),
             'can_delete' => CompanySetting::canAction('D', self::MODULE_NAME),
         ];
@@ -3708,7 +3824,7 @@ class WorkspaceController extends Controller
         }
 
         return response()->json([
-            'status'  => 'error',
+            'status' => 'error',
             'message' => $message,
         ], 403);
     }
@@ -3716,7 +3832,8 @@ class WorkspaceController extends Controller
     private function resolveDisk(): string
     {
         $s3Bucket = config('filesystems.disks.s3.bucket');
-        return !empty($s3Bucket) ? 's3' : 'public';
+
+        return ! empty($s3Bucket) ? 's3' : 'public';
     }
 
     private function resolveFileUrl(string $disk, string $path): string
@@ -3737,9 +3854,10 @@ class WorkspaceController extends Controller
         if ($url === '') {
             return '';
         }
-        if (!preg_match('/^https?:\/\//i', $url)) {
-            $url = 'https://' . $url;
+        if (! preg_match('/^https?:\/\//i', $url)) {
+            $url = 'https://'.$url;
         }
+
         return $url;
     }
 
@@ -3749,6 +3867,7 @@ class WorkspaceController extends Controller
         if ($trimmed === '' || preg_match('/\s/', $trimmed)) {
             return false;
         }
+
         return (bool) preg_match('/^(https?:\/\/|www\.|docs\.google\.com|drive\.google\.com|sheets\.google\.com|slides\.google\.com)/i', $trimmed);
     }
 
@@ -3768,6 +3887,7 @@ class WorkspaceController extends Controller
             return 'Google Drive';
         }
         $host = parse_url($url, PHP_URL_HOST);
+
         return $host ? preg_replace('/^www\./i', '', $host) : Str::limit($url, 60);
     }
 
@@ -3775,11 +3895,12 @@ class WorkspaceController extends Controller
     {
         $ext = strtolower((string) $file->getClientOriginalExtension());
         $safeExt = preg_replace('/[^a-z0-9]/', '', $ext);
-        $storedName = Str::uuid()->toString() . ($safeExt !== '' ? '.' . $safeExt : '');
+        $storedName = Str::uuid()->toString().($safeExt !== '' ? '.'.$safeExt : '');
 
         if ($disk === 's3') {
             return $file->storePubliclyAs('workspace_files', $storedName, 's3');
         }
+
         return $file->storeAs('workspace_files', $storedName, 'public');
     }
 
@@ -3795,28 +3916,28 @@ class WorkspaceController extends Controller
         ?int $cardId = null
     ): void {
         WorkspaceActivity::create([
-            'board_id'     => $boardId,
-            'list_id'      => $listId,
-            'card_id'      => $cardId,
-            'user_id'      => $userId,
-            'action'       => $action,
-            'target_type'  => $targetType,
+            'board_id' => $boardId,
+            'list_id' => $listId,
+            'card_id' => $cardId,
+            'user_id' => $userId,
+            'action' => $action,
+            'target_type' => $targetType,
             'target_title' => $targetTitle ? Str::limit($targetTitle, 250) : null,
-            'summary'      => Str::limit($summary, 495),
-            'changes'      => $changes,
+            'summary' => Str::limit($summary, 495),
+            'changes' => $changes,
         ]);
     }
 
     private function touchPresence(int $boardId, ?int $userId, ?int $activeCardId = null): void
     {
-        if (!$userId) {
+        if (! $userId) {
             return;
         }
         WorkspacePresence::updateOrCreate(
             ['board_id' => $boardId, 'user_id' => $userId],
             [
                 'active_card_id' => $activeCardId,
-                'last_seen_at'   => now(),
+                'last_seen_at' => now(),
             ]
         );
     }
@@ -3832,20 +3953,20 @@ class WorkspaceController extends Controller
             ->get();
 
         $cardIds = $presences->pluck('active_card_id')->filter()->unique()->all();
-        $cardTitles = !empty($cardIds)
+        $cardTitles = ! empty($cardIds)
             ? WorkspaceCard::whereIn('id', $cardIds)->pluck('title', 'id')->all()
             : [];
 
         return $presences
-            ->filter(fn($p) => $p->user !== null)
-            ->map(fn($p) => [
-                'id'                => (int) $p->user->id,
-                'name'              => $p->user->name,
-                'full_name'         => $p->user->full_name,
-                'role'              => $p->user->role,
-                'active_card_id'    => $p->active_card_id ? (int) $p->active_card_id : null,
+            ->filter(fn ($p) => $p->user !== null)
+            ->map(fn ($p) => [
+                'id' => (int) $p->user->id,
+                'name' => $p->user->name,
+                'full_name' => $p->user->full_name,
+                'role' => $p->user->role,
+                'active_card_id' => $p->active_card_id ? (int) $p->active_card_id : null,
                 'active_card_title' => $p->active_card_id ? ($cardTitles[$p->active_card_id] ?? null) : null,
-                'last_seen_at'      => $p->last_seen_at?->toIso8601String(),
+                'last_seen_at' => $p->last_seen_at?->toIso8601String(),
             ])
             ->values()
             ->all();
@@ -3859,20 +3980,20 @@ class WorkspaceController extends Controller
             ->limit($limit)
             ->get();
 
-        return $activities->map(fn($act) => [
-            'id'           => (int) $act->id,
-            'board_id'     => (int) $act->board_id,
-            'list_id'      => $act->list_id ? (int) $act->list_id : null,
-            'card_id'      => $act->card_id ? (int) $act->card_id : null,
-            'user_id'      => $act->user_id ? (int) $act->user_id : null,
-            'user_name'    => $act->user?->full_name ?: ($act->user?->name ?? 'Sistem'),
-            'user_role'    => $act->user?->role ?? 'Staff',
-            'action'       => $act->action,
-            'target_type'  => $act->target_type,
+        return $activities->map(fn ($act) => [
+            'id' => (int) $act->id,
+            'board_id' => (int) $act->board_id,
+            'list_id' => $act->list_id ? (int) $act->list_id : null,
+            'card_id' => $act->card_id ? (int) $act->card_id : null,
+            'user_id' => $act->user_id ? (int) $act->user_id : null,
+            'user_name' => $act->user?->full_name ?: ($act->user?->name ?? 'Sistem'),
+            'user_role' => $act->user?->role ?? 'Staff',
+            'action' => $act->action,
+            'target_type' => $act->target_type,
             'target_title' => $act->target_title,
-            'summary'      => $act->summary,
-            'changes'      => is_array($act->changes) ? $act->changes : [],
-            'created_at'   => $act->created_at?->toIso8601String(),
+            'summary' => $act->summary,
+            'changes' => is_array($act->changes) ? $act->changes : [],
+            'created_at' => $act->created_at?->toIso8601String(),
         ])->values()->all();
     }
 
@@ -3881,26 +4002,26 @@ class WorkspaceController extends Controller
         $attType = $att->attachment_type ?: ($att->disk === 'url' ? 'link' : 'file');
 
         return [
-            'id'              => $att->id,
-            'card_id'         => $att->card_id,
+            'id' => $att->id,
+            'card_id' => $att->card_id,
             'attachment_type' => $attType,
-            'file_name'       => $att->file_name,
-            'mime_type'       => $att->mime_type,
-            'file_size'       => (int) $att->file_size,
-            'is_image'        => (bool) $att->is_image,
-            'url'             => $attType === 'link'
+            'file_name' => $att->file_name,
+            'mime_type' => $att->mime_type,
+            'file_size' => (int) $att->file_size,
+            'is_image' => (bool) $att->is_image,
+            'url' => $attType === 'link'
                 ? $att->file_path
                 : $this->resolveFileUrl($att->disk ?: 'public', $att->file_path),
-            'uploaded_by'     => $att->uploaded_by,
-            'uploader_name'   => $att->uploader?->full_name ?: ($att->uploader?->name ?? 'User'),
-            'created_at'      => $att->created_at?->toIso8601String(),
+            'uploaded_by' => $att->uploaded_by,
+            'uploader_name' => $att->uploader?->full_name ?: ($att->uploader?->name ?? 'User'),
+            'created_at' => $att->created_at?->toIso8601String(),
         ];
     }
 
     private function formatCard(WorkspaceCard $card): array
     {
         $attachments = $card->attachments
-            ->map(fn($a) => $this->formatAttachment($a))
+            ->map(fn ($a) => $this->formatAttachment($a))
             ->values()
             ->all();
 
@@ -3912,70 +4033,189 @@ class WorkspaceController extends Controller
             }
         }
 
-        $checklists = $card->checklists->map(fn($ck) => [
-            'id'       => $ck->id,
-            'card_id'  => $ck->card_id,
-            'title'    => $ck->title,
-            'is_done'  => (bool) $ck->is_done,
+        $checklists = $card->checklists->map(fn ($ck) => [
+            'id' => $ck->id,
+            'card_id' => $ck->card_id,
+            'title' => $ck->title,
+            'is_done' => (bool) $ck->is_done,
             'position' => (int) $ck->position,
         ])->values()->all();
 
-        $comments = $card->comments->map(fn($cm) => [
-            'id'         => $cm->id,
-            'card_id'    => $cm->card_id,
-            'user_id'    => $cm->user_id,
-            'user_name'  => $cm->user?->full_name ?: ($cm->user?->name ?? 'Sistem'),
-            'body'       => $cm->body,
-            'is_system'  => (bool) $cm->is_system,
+        $comments = $card->comments->map(fn ($cm) => [
+            'id' => $cm->id,
+            'card_id' => $cm->card_id,
+            'user_id' => $cm->user_id,
+            'user_name' => $cm->user?->full_name ?: ($cm->user?->name ?? 'Sistem'),
+            'body' => $cm->body,
+            'is_system' => (bool) $cm->is_system,
             'created_at' => $cm->created_at?->toIso8601String(),
         ])->values()->all();
 
         return [
-            'id'                  => $card->id,
-            'board_id'            => $card->board_id,
-            'list_id'             => $card->list_id,
-            'title'               => $card->title,
-            'description'         => $card->description ?? '',
-            'reference_code'      => $card->reference_code ?? '',
-            'labels'              => is_array($card->labels) ? $card->labels : [],
-            'assignee_ids'        => is_array($card->assignee_ids) ? array_map('intval', $card->assignee_ids) : [],
-            'due_date'            => $card->due_date,
-            'is_completed'        => (bool) $card->is_completed,
+            'id' => $card->id,
+            'board_id' => $card->board_id,
+            'list_id' => $card->list_id,
+            'title' => $card->title,
+            'description' => $card->description ?? '',
+            'reference_code' => $card->reference_code ?? '',
+            'labels' => is_array($card->labels) ? $card->labels : [],
+            'assignee_ids' => is_array($card->assignee_ids) ? array_map('intval', $card->assignee_ids) : [],
+            'due_date' => $card->due_date,
+            'is_completed' => (bool) $card->is_completed,
             'cover_attachment_id' => $card->cover_attachment_id,
-            'cover_url'           => $coverUrl,
-            'position'            => (int) $card->position,
-            'created_by'          => $card->created_by,
-            'created_at'          => $card->created_at?->toIso8601String(),
-            'updated_at'          => $card->updated_at?->toIso8601String(),
-            'attachments'         => $attachments,
-            'checklists'          => $checklists,
-            'comments'            => $comments,
+            'cover_url' => $coverUrl,
+            'position' => (int) $card->position,
+            'created_by' => $card->created_by,
+            'created_at' => $card->created_at?->toIso8601String(),
+            'updated_at' => $card->updated_at?->toIso8601String(),
+            'attachments' => $attachments,
+            'checklists' => $checklists,
+            'comments' => $comments,
         ];
     }
 
-    private function formatBoardPayload(WorkspaceBoard $board): array
+    // private function formatBoardPayload(WorkspaceBoard $board): array
+    // {
+    //     $board->load([
+    //         'lists' => fn($q) => $q->orderBy('position')->orderBy('id'),
+    //         'lists.cards' => fn($q) => $q->orderBy('position')->orderBy('id'),
+    //         'lists.cards.attachments.uploader:id,name,full_name',
+    //         'lists.cards.checklists',
+    //         'lists.cards.comments.user:id,name,full_name',
+    //     ]);
+
+    //     return [
+    //         'id'          => $board->id,
+    //         'name'        => $board->name,
+    //         'description' => $board->description ?? '',
+    //         'theme'       => $board->theme ?: 'trello-blue',
+    //         'is_starred'  => (bool) $board->is_starred,
+    //         'lists'       => $board->lists->map(fn($list) => [
+    //             'id'       => $list->id,
+    //             'board_id' => $list->board_id,
+    //             'title'    => $list->title,
+    //             'position' => (int) $list->position,
+    //             'cards'    => $list->cards->map(fn($card) => $this->formatCard($card))->values()->all(),
+    //         ])->values()->all(),
+    //     ];
+    // }
+
+    private function formatBoardPayload(WorkspaceBoard $board, ?int $currentUserId = null): array
     {
+        $hasListExt = $this->supportsListExtendedColumns();
+        $hasCardArc = $this->supportsCardArchivedColumn();
+
         $board->load([
-            'lists' => fn($q) => $q->orderBy('position')->orderBy('id'),
-            'lists.cards' => fn($q) => $q->orderBy('position')->orderBy('id'),
+            'lists' => function ($q) use ($hasListExt) {
+                if ($hasListExt) {
+                    $q->where('is_archived', false)
+                        ->orderByDesc('is_pinned');
+                }
+                $q->orderBy('position')->orderBy('id');
+            },
+            'lists.cards' => function ($q) use ($hasCardArc) {
+                if ($hasCardArc) {
+                    $q->where('is_archived', false);
+                }
+                $q->orderBy('position')->orderBy('id');
+            },
             'lists.cards.attachments.uploader:id,name,full_name',
             'lists.cards.checklists',
             'lists.cards.comments.user:id,name,full_name',
         ]);
 
+        // Jalankan jadwal auto-sort (daily_sort / monday_sort) bila sudah waktunya
+        if ($hasListExt) {
+            $todayDate = now()->toDateString();
+            $isMonday = now()->isMonday();
+
+            foreach ($board->lists as $list) {
+                $rules = is_array($list->automation_rules) ? $list->automation_rules : [];
+                $changed = false;
+
+                foreach ($rules as $idx => $rule) {
+                    if (($rule['enabled'] ?? true) === false) {
+                        continue;
+                    }
+                    $trigger = $rule['trigger'] ?? '';
+                    $lastRun = $rule['last_run_date'] ?? null;
+
+                    if (
+                        ($trigger === 'daily_sort' && $lastRun !== $todayDate) ||
+                        ($trigger === 'monday_sort' && $isMonday && $lastRun !== $todayDate)
+                    ) {
+                        $sortKey = (string) ($rule['action_value'] ?? 'newest');
+                        $this->applySortCardsInList($list->id, $sortKey);
+                        $rules[$idx]['last_run_date'] = $todayDate;
+                        $changed = true;
+                    }
+                }
+
+                if ($changed) {
+                    $list->update(['automation_rules' => $rules]);
+                    $list->load(['cards' => function ($q) use ($hasCardArc) {
+                        if ($hasCardArc) {
+                            $q->where('is_archived', false);
+                        }
+                        $q->orderBy('position')->orderBy('id');
+                    }, 'cards.attachments.uploader:id,name,full_name', 'cards.checklists', 'cards.comments.user:id,name,full_name']);
+                }
+            }
+        }
+
+        $archivedLists = $hasListExt
+            ? WorkspaceList::where('board_id', $board->id)
+                ->where('is_archived', true)
+                ->orderByDesc('id')
+                ->get(['id', 'title'])
+                ->map(fn ($l) => ['id' => (int) $l->id, 'title' => $l->title])
+                ->values()
+                ->all()
+            : [];
+
+        $archivedCards = $hasCardArc
+            ? WorkspaceCard::with('list:id,title')
+                ->where('board_id', $board->id)
+                ->where('is_archived', true)
+                ->orderByDesc('updated_at')
+                ->limit(100)
+                ->get(['id', 'list_id', 'title', 'reference_code'])
+                ->map(fn ($c) => [
+                    'id' => (int) $c->id,
+                    'list_id' => (int) $c->list_id,
+                    'list_title' => $c->list?->title ?? '-',
+                    'title' => $c->title,
+                    'reference_code' => $c->reference_code ?? '',
+                ])
+                ->values()
+                ->all()
+            : [];
+
         return [
-            'id'          => $board->id,
-            'name'        => $board->name,
+            'id' => $board->id,
+            'name' => $board->name,
             'description' => $board->description ?? '',
-            'theme'       => $board->theme ?: 'trello-blue',
-            'is_starred'  => (bool) $board->is_starred,
-            'lists'       => $board->lists->map(fn($list) => [
-                'id'       => $list->id,
-                'board_id' => $list->board_id,
-                'title'    => $list->title,
-                'position' => (int) $list->position,
-                'cards'    => $list->cards->map(fn($card) => $this->formatCard($card))->values()->all(),
-            ])->values()->all(),
+            'theme' => $board->theme ?: 'trello-blue',
+            'is_starred' => (bool) $board->is_starred,
+            'archivedLists' => $archivedLists,
+            'archivedCards' => $archivedCards,
+            'lists' => $board->lists->map(function ($list) use ($currentUserId) {
+                $watchers = is_array($list->watcher_ids) ? array_map('intval', $list->watcher_ids) : [];
+                $rules = is_array($list->automation_rules) ? $list->automation_rules : [];
+
+                return [
+                    'id' => $list->id,
+                    'board_id' => $list->board_id,
+                    'title' => $list->title,
+                    'position' => (int) $list->position,
+                    'is_pinned' => (bool) ($list->is_pinned ?? false),
+                    'is_archived' => (bool) ($list->is_archived ?? false),
+                    'watcher_ids' => $watchers,
+                    'is_watching' => $currentUserId ? in_array($currentUserId, $watchers, true) : false,
+                    'automation_rules' => $rules,
+                    'cards' => $list->cards->map(fn ($card) => $this->formatCard($card))->values()->all(),
+                ];
+            })->values()->all(),
         ];
     }
 
@@ -3988,11 +4228,11 @@ class WorkspaceController extends Controller
 
         return DB::transaction(function () use ($userId) {
             $board = WorkspaceBoard::create([
-                'name'        => 'PT BMP Accounting',
+                'name' => 'PT BMP Accounting',
                 'description' => 'Papan kerja & arsip dokumen akuntansi, rekening koran, KBD, dan memo internal.',
-                'theme'       => 'trello-blue',
-                'is_starred'  => true,
-                'created_by'  => $userId,
+                'theme' => 'trello-blue',
+                'is_starred' => true,
+                'created_by' => $userId,
             ]);
 
             $defaultLists = [
@@ -4008,7 +4248,7 @@ class WorkspaceController extends Controller
             foreach ($defaultLists as $idx => $title) {
                 WorkspaceList::create([
                     'board_id' => $board->id,
-                    'title'    => $title,
+                    'title' => $title,
                     'position' => $idx,
                 ]);
             }
@@ -4026,8 +4266,9 @@ class WorkspaceController extends Controller
             return $denied;
         }
 
-        $user         = $request->user();
-        $userId       = $user?->id;
+        $user = $request->user();
+        $userId = $user?->id;
+        $this->formatBoardPayload($activeBoard, $userId);
         $defaultBoard = $this->ensureDefaultBoard($userId);
 
         $boards = WorkspaceBoard::orderByDesc('is_starred')
@@ -4046,18 +4287,18 @@ class WorkspaceController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => [
-                'boards'      => $boards,
+            'data' => [
+                'boards' => $boards,
                 'activeBoard' => $this->formatBoardPayload($activeBoard),
-                'users'       => $users,
+                'users' => $users,
                 'currentUser' => $user ? [
-                    'id'        => (int) $user->id,
-                    'name'      => $user->name,
+                    'id' => (int) $user->id,
+                    'name' => $user->name,
                     'full_name' => $user->full_name,
-                    'role'      => $user->role,
+                    'role' => $user->role,
                 ] : null,
                 'onlineUsers' => $this->getOnlineUsers($activeBoard->id),
-                'activities'  => $this->getBoardActivities($activeBoard->id),
+                'activities' => $this->getBoardActivities($activeBoard->id),
                 'permissions' => $this->workspacePermissions(),
             ],
         ]);
@@ -4079,9 +4320,9 @@ class WorkspaceController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => [
+            'data' => [
                 'onlineUsers' => $this->getOnlineUsers($board->id),
-                'activities'  => $this->getBoardActivities($board->id, 50),
+                'activities' => $this->getBoardActivities($board->id, 50),
             ],
         ]);
     }
@@ -4094,6 +4335,7 @@ class WorkspaceController extends Controller
                 ->where('user_id', $request->user()->id)
                 ->delete();
         }
+
         return response()->json(['status' => 'success']);
     }
 
@@ -4108,7 +4350,7 @@ class WorkspaceController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => [
+            'data' => [
                 'activities' => $this->getBoardActivities($boardId, 100),
             ],
         ]);
@@ -4122,29 +4364,29 @@ class WorkspaceController extends Controller
         }
 
         $validated = $request->validate([
-            'name'        => 'required|string|max:150',
+            'name' => 'required|string|max:150',
             'description' => 'nullable|string|max:500',
-            'theme'       => 'nullable|string|max:40',
+            'theme' => 'nullable|string|max:40',
             'with_preset' => 'nullable|boolean',
         ]);
 
         $board = DB::transaction(function () use ($validated, $request) {
             $b = WorkspaceBoard::create([
-                'name'        => trim($validated['name']),
+                'name' => trim($validated['name']),
                 'description' => $validated['description'] ?? '',
-                'theme'       => $validated['theme'] ?? 'trello-blue',
-                'is_starred'  => false,
-                'created_by'  => $request->user()?->id,
+                'theme' => $validated['theme'] ?? 'trello-blue',
+                'is_starred' => false,
+                'created_by' => $request->user()?->id,
             ]);
 
-            $presetLists = !empty($validated['with_preset'])
+            $presetLists = ! empty($validated['with_preset'])
                 ? ['Resource', 'E-Statement', 'To-Do (KBD)', 'Done', 'MEMO INTERNAL']
                 : ['To-Do', 'In Progress', 'Done'];
 
             foreach ($presetLists as $idx => $title) {
                 WorkspaceList::create([
                     'board_id' => $b->id,
-                    'title'    => $title,
+                    'title' => $title,
                     'position' => $idx,
                 ]);
             }
@@ -4165,9 +4407,9 @@ class WorkspaceController extends Controller
         AuditLog::record('TAMBAH', 'Workspace', "Membuat board baru: {$board->name}");
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'message' => "Board \"{$board->name}\" berhasil dibuat.",
-            'data'    => $this->formatBoardPayload($board),
+            'data' => $this->formatBoardPayload($board),
         ], 201);
     }
 
@@ -4181,10 +4423,10 @@ class WorkspaceController extends Controller
         $board = WorkspaceBoard::findOrFail($id);
 
         $validated = $request->validate([
-            'name'        => 'sometimes|required|string|max:150',
+            'name' => 'sometimes|required|string|max:150',
             'description' => 'nullable|string|max:500',
-            'theme'       => 'sometimes|string|max:40',
-            'is_starred'  => 'sometimes|boolean',
+            'theme' => 'sometimes|string|max:40',
+            'is_starred' => 'sometimes|boolean',
         ]);
 
         $changes = [];
@@ -4200,7 +4442,7 @@ class WorkspaceController extends Controller
 
         $board->update($validated);
 
-        if (!empty($changes)) {
+        if (! empty($changes)) {
             $this->recordActivity(
                 $board->id,
                 $request->user()?->id,
@@ -4213,9 +4455,9 @@ class WorkspaceController extends Controller
         }
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'message' => 'Pengaturan board berhasil diperbarui.',
-            'data'    => $this->formatBoardPayload($board),
+            'data' => $this->formatBoardPayload($board),
         ]);
     }
 
@@ -4228,13 +4470,13 @@ class WorkspaceController extends Controller
 
         if (WorkspaceBoard::count() <= 1) {
             return response()->json([
-                'status'  => 'error',
+                'status' => 'error',
                 'message' => 'Minimal harus ada 1 board aktif di Workspace.',
             ], 422);
         }
 
         $board = WorkspaceBoard::with('cards.attachments')->findOrFail($id);
-        $name  = $board->name;
+        $name = $board->name;
 
         foreach ($board->cards as $card) {
             foreach ($card->attachments as $att) {
@@ -4251,7 +4493,7 @@ class WorkspaceController extends Controller
         AuditLog::record('HAPUS', 'Workspace', "Menghapus board: {$name}");
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'message' => "Board \"{$name}\" berhasil dihapus.",
         ]);
     }
@@ -4271,11 +4513,11 @@ class WorkspaceController extends Controller
         ]);
 
         $maxPos = (int) WorkspaceList::where('board_id', $board->id)->max('position');
-        $count  = WorkspaceList::where('board_id', $board->id)->count();
+        $count = WorkspaceList::where('board_id', $board->id)->count();
 
         $list = WorkspaceList::create([
             'board_id' => $board->id,
-            'title'    => trim($validated['title']),
+            'title' => trim($validated['title']),
             'position' => $count > 0 ? $maxPos + 1 : 0,
         ]);
 
@@ -4291,14 +4533,14 @@ class WorkspaceController extends Controller
         );
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'message' => 'Kolom baru berhasil ditambahkan.',
-            'data'    => [
-                'id'       => $list->id,
+            'data' => [
+                'id' => $list->id,
                 'board_id' => $list->board_id,
-                'title'    => $list->title,
+                'title' => $list->title,
                 'position' => (int) $list->position,
-                'cards'    => [],
+                'cards' => [],
             ],
         ], 201);
     }
@@ -4333,9 +4575,9 @@ class WorkspaceController extends Controller
         }
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'message' => 'Nama kolom diperbarui.',
-            'data'    => $list,
+            'data' => $list,
         ]);
     }
 
@@ -4347,8 +4589,8 @@ class WorkspaceController extends Controller
         }
 
         $validated = $request->validate([
-            'board_id'   => 'required|exists:workspace_boards,id',
-            'list_ids'   => 'required|array|min:1',
+            'board_id' => 'required|exists:workspace_boards,id',
+            'list_ids' => 'required|array|min:1',
             'list_ids.*' => 'integer|exists:workspace_lists,id',
         ]);
 
@@ -4381,10 +4623,10 @@ class WorkspaceController extends Controller
                 'Urutan Kolom',
                 'Mengubah posisi urutan kolom pada board',
                 [[
-                    'field'  => 'order',
-                    'label'  => 'Urutan Kolom',
+                    'field' => 'order',
+                    'label' => 'Urutan Kolom',
                     'before' => implode(' → ', $beforeOrder),
-                    'after'  => implode(' → ', $afterOrder),
+                    'after' => implode(' → ', $afterOrder),
                 ]]
             );
         }
@@ -4399,8 +4641,8 @@ class WorkspaceController extends Controller
             return $denied;
         }
 
-        $list      = WorkspaceList::with('cards.attachments')->findOrFail($id);
-        $boardId   = $list->board_id;
+        $list = WorkspaceList::with('cards.attachments')->findOrFail($id);
+        $boardId = $list->board_id;
         $listTitle = $list->title;
         $cardCount = $list->cards->count();
 
@@ -4428,7 +4670,7 @@ class WorkspaceController extends Controller
         );
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'message' => 'Kolom dan seluruh kartunya berhasil dihapus.',
         ]);
     }
@@ -4445,20 +4687,20 @@ class WorkspaceController extends Controller
         $list = WorkspaceList::findOrFail($listId);
 
         $validated = $request->validate([
-            'title'          => 'nullable|string|max:255',
-            'description'    => 'nullable|string',
+            'title' => 'nullable|string|max:255',
+            'description' => 'nullable|string',
             'reference_code' => 'nullable|string|max:100',
-            'due_date'       => 'nullable|date',
-            'labels'         => 'nullable|array',
-            'assignee_ids'   => 'nullable|array',
-            'link_url'       => 'nullable|string|max:2000',
-            'link_title'     => 'nullable|string|max:255',
-            'files'          => 'nullable|array',
-            'files.*'        => 'file|max:51200', // Semua tipe/ekstensi file (*.*) diterima hingga 50MB
+            'due_date' => 'nullable|date',
+            'labels' => 'nullable|array',
+            'assignee_ids' => 'nullable|array',
+            'link_url' => 'nullable|string|max:2000',
+            'link_title' => 'nullable|string|max:255',
+            'files' => 'nullable|array',
+            'files.*' => 'file|max:51200', // Semua tipe/ekstensi file (*.*) diterima hingga 50MB
         ]);
 
         $rawTitle = trim((string) ($validated['title'] ?? ''));
-        $rawLink  = trim((string) ($validated['link_url'] ?? ''));
+        $rawLink = trim((string) ($validated['link_url'] ?? ''));
         $uploadedFiles = $request->file('files') ?? [];
 
         if ($rawLink === '' && $this->isLikelyUrl($rawTitle)) {
@@ -4467,13 +4709,13 @@ class WorkspaceController extends Controller
 
         if ($rawTitle === '') {
             if ($rawLink !== '') {
-                $normUrl  = $this->normalizeUrl($rawLink);
+                $normUrl = $this->normalizeUrl($rawLink);
                 $rawTitle = trim((string) ($validated['link_title'] ?? '')) ?: $this->deriveLinkLabel($normUrl);
-            } elseif (!empty($uploadedFiles)) {
+            } elseif (! empty($uploadedFiles)) {
                 $rawTitle = $uploadedFiles[0]->getClientOriginalName();
             } else {
                 return response()->json([
-                    'status'  => 'error',
+                    'status' => 'error',
                     'message' => 'Masukkan judul kartu, tautan/URL, atau lampirkan minimal 1 file.',
                 ], 422);
             }
@@ -4483,20 +4725,20 @@ class WorkspaceController extends Controller
 
         DB::beginTransaction();
         try {
-            $count  = WorkspaceCard::where('list_id', $list->id)->count();
+            $count = WorkspaceCard::where('list_id', $list->id)->count();
             $maxPos = (int) WorkspaceCard::where('list_id', $list->id)->max('position');
 
             $card = WorkspaceCard::create([
-                'board_id'       => $list->board_id,
-                'list_id'        => $list->id,
-                'title'          => Str::limit($rawTitle, 250, ''),
-                'description'    => $validated['description'] ?? '',
+                'board_id' => $list->board_id,
+                'list_id' => $list->id,
+                'title' => Str::limit($rawTitle, 250, ''),
+                'description' => $validated['description'] ?? '',
                 'reference_code' => $validated['reference_code'] ?? null,
-                'due_date'       => $validated['due_date'] ?? null,
-                'labels'         => $validated['labels'] ?? [],
-                'assignee_ids'   => $validated['assignee_ids'] ?? [],
-                'position'       => $count > 0 ? $maxPos + 1 : 0,
-                'created_by'     => $request->user()?->id,
+                'due_date' => $validated['due_date'] ?? null,
+                'labels' => $validated['labels'] ?? [],
+                'assignee_ids' => $validated['assignee_ids'] ?? [],
+                'position' => $count > 0 ? $maxPos + 1 : 0,
+                'created_by' => $request->user()?->id,
             ]);
 
             $activityChanges = [
@@ -4506,18 +4748,18 @@ class WorkspaceController extends Controller
 
             if ($rawLink !== '') {
                 $normalizedUrl = $this->normalizeUrl($rawLink);
-                $linkLabel     = trim((string) ($validated['link_title'] ?? '')) ?: $this->deriveLinkLabel($normalizedUrl);
+                $linkLabel = trim((string) ($validated['link_title'] ?? '')) ?: $this->deriveLinkLabel($normalizedUrl);
 
                 WorkspaceAttachment::create([
-                    'card_id'         => $card->id,
+                    'card_id' => $card->id,
                     'attachment_type' => 'link',
-                    'file_name'       => $linkLabel,
-                    'file_path'       => $normalizedUrl,
-                    'disk'            => 'url',
-                    'mime_type'       => 'text/uri-list',
-                    'file_size'       => 0,
-                    'is_image'        => false,
-                    'uploaded_by'     => $request->user()?->id,
+                    'file_name' => $linkLabel,
+                    'file_path' => $normalizedUrl,
+                    'disk' => 'url',
+                    'mime_type' => 'text/uri-list',
+                    'file_size' => 0,
+                    'is_image' => false,
+                    'uploaded_by' => $request->user()?->id,
                 ]);
 
                 $activityChanges[] = ['field' => 'link', 'label' => 'Tautan / URL', 'before' => null, 'after' => "{$linkLabel} ({$normalizedUrl})"];
@@ -4526,38 +4768,38 @@ class WorkspaceController extends Controller
             $uploadedNames = [];
             foreach ($uploadedFiles as $file) {
                 $origName = $file->getClientOriginalName();
-                $mime     = $file->getClientMimeType() ?: 'application/octet-stream';
-                $size     = (int) $file->getSize();
-                $isImage  = str_starts_with(strtolower($mime), 'image/');
-                $path     = $this->saveUploadedFile($file, $disk);
+                $mime = $file->getClientMimeType() ?: 'application/octet-stream';
+                $size = (int) $file->getSize();
+                $isImage = str_starts_with(strtolower($mime), 'image/');
+                $path = $this->saveUploadedFile($file, $disk);
 
                 $att = WorkspaceAttachment::create([
-                    'card_id'         => $card->id,
+                    'card_id' => $card->id,
                     'attachment_type' => 'file',
-                    'file_name'       => $origName,
-                    'file_path'       => $path,
-                    'disk'            => $disk,
-                    'mime_type'       => $mime,
-                    'file_size'       => $size,
-                    'is_image'        => $isImage,
-                    'uploaded_by'     => $request->user()?->id,
+                    'file_name' => $origName,
+                    'file_path' => $path,
+                    'disk' => $disk,
+                    'mime_type' => $mime,
+                    'file_size' => $size,
+                    'is_image' => $isImage,
+                    'uploaded_by' => $request->user()?->id,
                 ]);
 
-                if ($isImage && !$card->cover_attachment_id) {
+                if ($isImage && ! $card->cover_attachment_id) {
                     $card->update(['cover_attachment_id' => $att->id]);
                 }
 
                 $uploadedNames[] = $origName;
             }
 
-            if (!empty($uploadedNames)) {
+            if (! empty($uploadedNames)) {
                 $activityChanges[] = ['field' => 'files', 'label' => 'File Diunggah', 'before' => null, 'after' => implode(', ', $uploadedNames)];
             }
 
             WorkspaceComment::create([
-                'card_id'   => $card->id,
-                'user_id'   => $request->user()?->id,
-                'body'      => "Menambahkan kartu ini ke kolom \"{$list->title}\".",
+                'card_id' => $card->id,
+                'user_id' => $request->user()?->id,
+                'body' => "Menambahkan kartu ini ke kolom \"{$list->title}\".",
                 'is_system' => true,
             ]);
 
@@ -4573,20 +4815,24 @@ class WorkspaceController extends Controller
                 $card->id
             );
 
+            $this->runCardAddedAutomations($list, $card); // di storeCard()
+            $this->runCardAddedAutomations($targetList, $card); // di moveCard()
+
             DB::commit();
 
             $card->refresh()->load(['attachments.uploader:id,name,full_name', 'checklists', 'comments.user:id,name,full_name']);
 
             return response()->json([
-                'status'  => 'success',
+                'status' => 'success',
                 'message' => 'Kartu berhasil ditambahkan.',
-                'data'    => $this->formatCard($card),
+                'data' => $this->formatCard($card),
             ], 201);
         } catch (\Exception $e) {
             DB::rollBack();
+
             return response()->json([
-                'status'  => 'error',
-                'message' => 'Gagal menambahkan kartu: ' . $e->getMessage(),
+                'status' => 'error',
+                'message' => 'Gagal menambahkan kartu: '.$e->getMessage(),
             ], 500);
         }
     }
@@ -4601,14 +4847,14 @@ class WorkspaceController extends Controller
         $card = WorkspaceCard::findOrFail($id);
 
         $validated = $request->validate([
-            'title'               => 'sometimes|required|string|max:255',
-            'description'         => 'nullable|string',
-            'reference_code'      => 'nullable|string|max:100',
-            'labels'              => 'nullable|array',
-            'assignee_ids'        => 'nullable|array',
-            'assignee_ids.*'      => 'integer',
-            'due_date'            => 'nullable|date',
-            'is_completed'        => 'sometimes|boolean',
+            'title' => 'sometimes|required|string|max:255',
+            'description' => 'nullable|string',
+            'reference_code' => 'nullable|string|max:100',
+            'labels' => 'nullable|array',
+            'assignee_ids' => 'nullable|array',
+            'assignee_ids.*' => 'integer',
+            'due_date' => 'nullable|date',
+            'is_completed' => 'sometimes|boolean',
             'cover_attachment_id' => 'nullable|integer',
         ]);
 
@@ -4621,37 +4867,37 @@ class WorkspaceController extends Controller
         }
         if (array_key_exists('description', $validated) && (string) ($validated['description'] ?? '') !== (string) ($card->description ?? '')) {
             $changes[] = [
-                'field'  => 'description',
-                'label'  => 'Deskripsi & Catatan',
+                'field' => 'description',
+                'label' => 'Deskripsi & Catatan',
                 'before' => ($card->description ?? '') !== '' ? Str::limit($card->description, 160) : '(kosong)',
-                'after'  => ($validated['description'] ?? '') !== '' ? Str::limit($validated['description'], 160) : '(kosong)',
+                'after' => ($validated['description'] ?? '') !== '' ? Str::limit($validated['description'], 160) : '(kosong)',
             ];
             $summaryParts[] = 'deskripsi';
         }
         if (array_key_exists('reference_code', $validated) && (string) ($validated['reference_code'] ?? '') !== (string) ($card->reference_code ?? '')) {
             $changes[] = [
-                'field'  => 'reference_code',
-                'label'  => 'Nomor Referensi ERP',
+                'field' => 'reference_code',
+                'label' => 'Nomor Referensi ERP',
                 'before' => $card->reference_code ?: '(kosong)',
-                'after'  => $validated['reference_code'] ?: '(kosong)',
+                'after' => $validated['reference_code'] ?: '(kosong)',
             ];
             $summaryParts[] = 'nomor referensi';
         }
         if (array_key_exists('due_date', $validated) && (string) ($validated['due_date'] ?? '') !== (string) ($card->due_date ?? '')) {
             $changes[] = [
-                'field'  => 'due_date',
-                'label'  => 'Tenggat Waktu',
+                'field' => 'due_date',
+                'label' => 'Tenggat Waktu',
                 'before' => $card->due_date ?: '(tidak ada)',
-                'after'  => $validated['due_date'] ?: '(dihapus)',
+                'after' => $validated['due_date'] ?: '(dihapus)',
             ];
             $summaryParts[] = 'tenggat waktu';
         }
         if (array_key_exists('is_completed', $validated) && (bool) $validated['is_completed'] !== (bool) $card->is_completed) {
             $changes[] = [
-                'field'  => 'is_completed',
-                'label'  => 'Status Selesai',
+                'field' => 'is_completed',
+                'label' => 'Status Selesai',
                 'before' => $card->is_completed ? 'Selesai' : 'Belum Selesai',
-                'after'  => $validated['is_completed'] ? 'Selesai' : 'Belum Selesai',
+                'after' => $validated['is_completed'] ? 'Selesai' : 'Belum Selesai',
             ];
             $summaryParts[] = 'status selesai';
         }
@@ -4660,10 +4906,10 @@ class WorkspaceController extends Controller
             $newLabels = is_array($validated['labels']) ? $validated['labels'] : [];
             if ($oldLabels != $newLabels) {
                 $changes[] = [
-                    'field'  => 'labels',
-                    'label'  => 'Label Kategori',
-                    'before' => !empty($oldLabels) ? implode(', ', $oldLabels) : '(kosong)',
-                    'after'  => !empty($newLabels) ? implode(', ', $newLabels) : '(kosong)',
+                    'field' => 'labels',
+                    'label' => 'Label Kategori',
+                    'before' => ! empty($oldLabels) ? implode(', ', $oldLabels) : '(kosong)',
+                    'after' => ! empty($newLabels) ? implode(', ', $newLabels) : '(kosong)',
                 ];
                 $summaryParts[] = 'label';
             }
@@ -4673,33 +4919,33 @@ class WorkspaceController extends Controller
             $newIds = is_array($validated['assignee_ids']) ? array_map('intval', $validated['assignee_ids']) : [];
             if ($oldIds != $newIds) {
                 $allIds = array_unique(array_merge($oldIds, $newIds));
-                $names  = !empty($allIds)
-                    ? User::whereIn('id', $allIds)->get(['id', 'name', 'full_name'])->mapWithKeys(fn($u) => [$u->id => $u->full_name ?: $u->name])->all()
+                $names = ! empty($allIds)
+                    ? User::whereIn('id', $allIds)->get(['id', 'name', 'full_name'])->mapWithKeys(fn ($u) => [$u->id => $u->full_name ?: $u->name])->all()
                     : [];
-                $oldNames = array_map(fn($uid) => $names[$uid] ?? "User #{$uid}", $oldIds);
-                $newNames = array_map(fn($uid) => $names[$uid] ?? "User #{$uid}", $newIds);
+                $oldNames = array_map(fn ($uid) => $names[$uid] ?? "User #{$uid}", $oldIds);
+                $newNames = array_map(fn ($uid) => $names[$uid] ?? "User #{$uid}", $newIds);
                 $changes[] = [
-                    'field'  => 'assignee_ids',
-                    'label'  => 'PIC / Anggota',
-                    'before' => !empty($oldNames) ? implode(', ', $oldNames) : '(kosong)',
-                    'after'  => !empty($newNames) ? implode(', ', $newNames) : '(kosong)',
+                    'field' => 'assignee_ids',
+                    'label' => 'PIC / Anggota',
+                    'before' => ! empty($oldNames) ? implode(', ', $oldNames) : '(kosong)',
+                    'after' => ! empty($newNames) ? implode(', ', $newNames) : '(kosong)',
                 ];
                 $summaryParts[] = 'anggota PIC';
             }
         }
         if (array_key_exists('cover_attachment_id', $validated) && (int) ($validated['cover_attachment_id'] ?? 0) !== (int) ($card->cover_attachment_id ?? 0)) {
             $changes[] = [
-                'field'  => 'cover_attachment_id',
-                'label'  => 'Cover Kartu',
+                'field' => 'cover_attachment_id',
+                'label' => 'Cover Kartu',
                 'before' => $card->cover_attachment_id ? 'Ada Cover' : 'Tanpa Cover',
-                'after'  => $validated['cover_attachment_id'] ? 'Cover Diperbarui' : 'Cover Dihapus',
+                'after' => $validated['cover_attachment_id'] ? 'Cover Diperbarui' : 'Cover Dihapus',
             ];
             $summaryParts[] = 'cover kartu';
         }
 
         $card->update($validated);
 
-        if (!empty($changes)) {
+        if (! empty($changes)) {
             $changedList = implode(', ', array_unique($summaryParts));
             $this->recordActivity(
                 $card->board_id,
@@ -4717,9 +4963,9 @@ class WorkspaceController extends Controller
         $card->load(['attachments.uploader:id,name,full_name', 'checklists', 'comments.user:id,name,full_name']);
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'message' => 'Perubahan kartu tersimpan.',
-            'data'    => $this->formatCard($card),
+            'data' => $this->formatCard($card),
         ]);
     }
 
@@ -4731,15 +4977,15 @@ class WorkspaceController extends Controller
         }
 
         $validated = $request->validate([
-            'target_list_id'  => 'required|exists:workspace_lists,id',
+            'target_list_id' => 'required|exists:workspace_lists,id',
             'target_position' => 'required|integer|min:0',
         ]);
 
-        $card       = WorkspaceCard::findOrFail($id);
-        $oldListId  = (int) $card->list_id;
-        $oldPos     = (int) $card->position;
-        $newListId  = (int) $validated['target_list_id'];
-        $targetPos  = (int) $validated['target_position'];
+        $card = WorkspaceCard::findOrFail($id);
+        $oldListId = (int) $card->list_id;
+        $oldPos = (int) $card->position;
+        $newListId = (int) $validated['target_list_id'];
+        $targetPos = (int) $validated['target_position'];
         $targetList = WorkspaceList::findOrFail($newListId);
 
         DB::transaction(function () use ($card, $oldListId, $oldPos, $newListId, $targetPos, $targetList, $request) {
@@ -4750,7 +4996,7 @@ class WorkspaceController extends Controller
                     ->orderBy('id')
                     ->get();
 
-                $ordered   = $siblings->values()->all();
+                $ordered = $siblings->values()->all();
                 $insertIdx = min($targetPos, count($ordered));
                 array_splice($ordered, $insertIdx, 0, [$card]);
 
@@ -4767,10 +5013,10 @@ class WorkspaceController extends Controller
                         $card->title,
                         "Mengubah urutan kartu \"{$card->title}\" di kolom \"{$targetList->title}\"",
                         [[
-                            'field'  => 'position',
-                            'label'  => "Posisi di \"{$targetList->title}\"",
-                            'before' => 'Urutan #' . ($oldPos + 1),
-                            'after'  => 'Urutan #' . ($insertIdx + 1),
+                            'field' => 'position',
+                            'label' => "Posisi di \"{$targetList->title}\"",
+                            'before' => 'Urutan #'.($oldPos + 1),
+                            'after' => 'Urutan #'.($insertIdx + 1),
                         ]],
                         $newListId,
                         $card->id
@@ -4793,13 +5039,13 @@ class WorkspaceController extends Controller
                     ->orderBy('id')
                     ->get();
 
-                $ordered   = $newSiblings->values()->all();
+                $ordered = $newSiblings->values()->all();
                 $insertIdx = min($targetPos, count($ordered));
                 array_splice($ordered, $insertIdx, 0, [$card]);
 
                 foreach ($ordered as $idx => $item) {
                     WorkspaceCard::where('id', $item->id)->update([
-                        'list_id'  => $newListId,
+                        'list_id' => $newListId,
                         'board_id' => $targetList->board_id,
                         'position' => $idx,
                     ]);
@@ -4807,9 +5053,9 @@ class WorkspaceController extends Controller
 
                 $fromName = $oldList ? $oldList->title : 'kolom lain';
                 WorkspaceComment::create([
-                    'card_id'   => $card->id,
-                    'user_id'   => $request->user()?->id,
-                    'body'      => "Memindahkan kartu dari \"{$fromName}\" ke \"{$targetList->title}\".",
+                    'card_id' => $card->id,
+                    'user_id' => $request->user()?->id,
+                    'body' => "Memindahkan kartu dari \"{$fromName}\" ke \"{$targetList->title}\".",
                     'is_system' => true,
                 ]);
 
@@ -4831,7 +5077,7 @@ class WorkspaceController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => $this->formatCard($card),
+            'data' => $this->formatCard($card),
         ]);
     }
 
@@ -4842,8 +5088,8 @@ class WorkspaceController extends Controller
             return $denied;
         }
 
-        $card      = WorkspaceCard::with(['attachments', 'list:id,title'])->findOrFail($id);
-        $boardId   = $card->board_id;
+        $card = WorkspaceCard::with(['attachments', 'list:id,title'])->findOrFail($id);
+        $boardId = $card->board_id;
         $listTitle = $card->list?->title ?? '-';
         $cardTitle = $card->title;
 
@@ -4869,7 +5115,7 @@ class WorkspaceController extends Controller
         );
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'message' => 'Kartu berhasil dihapus.',
         ]);
     }
@@ -4886,35 +5132,35 @@ class WorkspaceController extends Controller
         $card = WorkspaceCard::findOrFail($cardId);
 
         $request->validate([
-            'files'   => 'required|array|min:1',
+            'files' => 'required|array|min:1',
             'files.*' => 'required|file|max:51200',
         ]);
 
-        $disk    = $this->resolveDisk();
+        $disk = $this->resolveDisk();
         $created = [];
 
         DB::beginTransaction();
         try {
             foreach ($request->file('files') as $file) {
                 $origName = $file->getClientOriginalName();
-                $mime     = $file->getClientMimeType() ?: 'application/octet-stream';
-                $size     = (int) $file->getSize();
-                $isImage  = str_starts_with(strtolower($mime), 'image/');
-                $path     = $this->saveUploadedFile($file, $disk);
+                $mime = $file->getClientMimeType() ?: 'application/octet-stream';
+                $size = (int) $file->getSize();
+                $isImage = str_starts_with(strtolower($mime), 'image/');
+                $path = $this->saveUploadedFile($file, $disk);
 
                 $att = WorkspaceAttachment::create([
-                    'card_id'         => $card->id,
+                    'card_id' => $card->id,
                     'attachment_type' => 'file',
-                    'file_name'       => $origName,
-                    'file_path'       => $path,
-                    'disk'            => $disk,
-                    'mime_type'       => $mime,
-                    'file_size'       => $size,
-                    'is_image'        => $isImage,
-                    'uploaded_by'     => $request->user()?->id,
+                    'file_name' => $origName,
+                    'file_path' => $path,
+                    'disk' => $disk,
+                    'mime_type' => $mime,
+                    'file_size' => $size,
+                    'is_image' => $isImage,
+                    'uploaded_by' => $request->user()?->id,
                 ]);
 
-                if ($isImage && !$card->cover_attachment_id) {
+                if ($isImage && ! $card->cover_attachment_id) {
                     $card->update(['cover_attachment_id' => $att->id]);
                 }
 
@@ -4924,9 +5170,9 @@ class WorkspaceController extends Controller
             $fileListText = implode(', ', $created);
 
             WorkspaceComment::create([
-                'card_id'   => $card->id,
-                'user_id'   => $request->user()?->id,
-                'body'      => 'Mengunggah lampiran: ' . $fileListText,
+                'card_id' => $card->id,
+                'user_id' => $request->user()?->id,
+                'body' => 'Mengunggah lampiran: '.$fileListText,
                 'is_system' => true,
             ]);
 
@@ -4936,7 +5182,7 @@ class WorkspaceController extends Controller
                 'UPLOAD_FILE',
                 'attachment',
                 $card->title,
-                "Mengunggah " . count($created) . " file ke kartu \"{$card->title}\"",
+                'Mengunggah '.count($created)." file ke kartu \"{$card->title}\"",
                 [['field' => 'attachments', 'label' => 'File Diunggah', 'before' => null, 'after' => $fileListText]],
                 $card->list_id,
                 $card->id
@@ -4947,15 +5193,16 @@ class WorkspaceController extends Controller
             $card->refresh()->load(['attachments.uploader:id,name,full_name', 'checklists', 'comments.user:id,name,full_name']);
 
             return response()->json([
-                'status'  => 'success',
-                'message' => count($created) . ' file berhasil diunggah.',
-                'data'    => $this->formatCard($card),
+                'status' => 'success',
+                'message' => count($created).' file berhasil diunggah.',
+                'data' => $this->formatCard($card),
             ], 201);
         } catch (\Exception $e) {
             DB::rollBack();
+
             return response()->json([
-                'status'  => 'error',
-                'message' => 'Gagal mengunggah file: ' . $e->getMessage(),
+                'status' => 'error',
+                'message' => 'Gagal mengunggah file: '.$e->getMessage(),
             ], 500);
         }
     }
@@ -4970,14 +5217,14 @@ class WorkspaceController extends Controller
         $card = WorkspaceCard::findOrFail($cardId);
 
         $validated = $request->validate([
-            'url'   => 'required|string|max:2000',
+            'url' => 'required|string|max:2000',
             'title' => 'nullable|string|max:255',
         ]);
 
         $url = $this->normalizeUrl($validated['url']);
-        if (!filter_var($url, FILTER_VALIDATE_URL)) {
+        if (! filter_var($url, FILTER_VALIDATE_URL)) {
             return response()->json([
-                'status'  => 'error',
+                'status' => 'error',
                 'message' => 'Format tautan / URL tidak valid.',
             ], 422);
         }
@@ -4987,21 +5234,21 @@ class WorkspaceController extends Controller
         DB::beginTransaction();
         try {
             WorkspaceAttachment::create([
-                'card_id'         => $card->id,
+                'card_id' => $card->id,
                 'attachment_type' => 'link',
-                'file_name'       => $label,
-                'file_path'       => $url,
-                'disk'            => 'url',
-                'mime_type'       => 'text/uri-list',
-                'file_size'       => 0,
-                'is_image'        => false,
-                'uploaded_by'     => $request->user()?->id,
+                'file_name' => $label,
+                'file_path' => $url,
+                'disk' => 'url',
+                'mime_type' => 'text/uri-list',
+                'file_size' => 0,
+                'is_image' => false,
+                'uploaded_by' => $request->user()?->id,
             ]);
 
             WorkspaceComment::create([
-                'card_id'   => $card->id,
-                'user_id'   => $request->user()?->id,
-                'body'      => "Menambahkan tautan: {$label} ({$url})",
+                'card_id' => $card->id,
+                'user_id' => $request->user()?->id,
+                'body' => "Menambahkan tautan: {$label} ({$url})",
                 'is_system' => true,
             ]);
 
@@ -5022,15 +5269,16 @@ class WorkspaceController extends Controller
             $card->refresh()->load(['attachments.uploader:id,name,full_name', 'checklists', 'comments.user:id,name,full_name']);
 
             return response()->json([
-                'status'  => 'success',
+                'status' => 'success',
                 'message' => 'Tautan berhasil ditambahkan.',
-                'data'    => $this->formatCard($card),
+                'data' => $this->formatCard($card),
             ], 201);
         } catch (\Exception $e) {
             DB::rollBack();
+
             return response()->json([
-                'status'  => 'error',
-                'message' => 'Gagal menambahkan tautan: ' . $e->getMessage(),
+                'status' => 'error',
+                'message' => 'Gagal menambahkan tautan: '.$e->getMessage(),
             ], 500);
         }
     }
@@ -5042,12 +5290,12 @@ class WorkspaceController extends Controller
             return $denied;
         }
 
-        $att     = WorkspaceAttachment::findOrFail($id);
-        $card    = WorkspaceCard::findOrFail($att->card_id);
+        $att = WorkspaceAttachment::findOrFail($id);
+        $card = WorkspaceCard::findOrFail($att->card_id);
         $attName = $att->file_name;
-        $isLink  = ($att->attachment_type ?: 'file') === 'link';
+        $isLink = ($att->attachment_type ?: 'file') === 'link';
 
-        if (!$isLink) {
+        if (! $isLink) {
             try {
                 Storage::disk($att->disk ?: 'public')->delete($att->file_path);
             } catch (\Throwable $e) {
@@ -5071,7 +5319,7 @@ class WorkspaceController extends Controller
             'DELETE_ATTACHMENT',
             'attachment',
             $card->title,
-            "Menghapus " . ($isLink ? 'tautan' : 'file') . " \"{$attName}\" dari kartu \"{$card->title}\"",
+            'Menghapus '.($isLink ? 'tautan' : 'file')." \"{$attName}\" dari kartu \"{$card->title}\"",
             [['field' => 'attachments', 'label' => $isLink ? 'Tautan Dihapus' : 'File Dihapus', 'before' => $attName, 'after' => null]],
             $card->list_id,
             $card->id
@@ -5080,9 +5328,9 @@ class WorkspaceController extends Controller
         $card->refresh()->load(['attachments.uploader:id,name,full_name', 'checklists', 'comments.user:id,name,full_name']);
 
         return response()->json([
-            'status'  => 'success',
+            'status' => 'success',
             'message' => 'Lampiran berhasil dihapus.',
-            'data'    => $this->formatCard($card),
+            'data' => $this->formatCard($card),
         ]);
     }
 
@@ -5101,13 +5349,13 @@ class WorkspaceController extends Controller
         ]);
 
         $maxPos = (int) WorkspaceChecklist::where('card_id', $card->id)->max('position');
-        $count  = WorkspaceChecklist::where('card_id', $card->id)->count();
-        $title  = trim($validated['title']);
+        $count = WorkspaceChecklist::where('card_id', $card->id)->count();
+        $title = trim($validated['title']);
 
         WorkspaceChecklist::create([
-            'card_id'  => $card->id,
-            'title'    => $title,
-            'is_done'  => false,
+            'card_id' => $card->id,
+            'title' => $title,
+            'is_done' => false,
             'position' => $count > 0 ? $maxPos + 1 : 0,
         ]);
 
@@ -5127,7 +5375,7 @@ class WorkspaceController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => $this->formatCard($card),
+            'data' => $this->formatCard($card),
         ], 201);
     }
 
@@ -5140,7 +5388,7 @@ class WorkspaceController extends Controller
 
         $item = WorkspaceChecklist::findOrFail($id);
         $validated = $request->validate([
-            'title'   => 'sometimes|required|string|max:255',
+            'title' => 'sometimes|required|string|max:255',
             'is_done' => 'sometimes|boolean',
         ]);
 
@@ -5157,12 +5405,12 @@ class WorkspaceController extends Controller
                 'UPDATE_CHECKLIST',
                 'checklist',
                 $card->title,
-                ($validated['is_done'] ? 'Mencentang' : 'Membatalkan centang') . " checklist \"{$item->title}\" di kartu \"{$card->title}\"",
+                ($validated['is_done'] ? 'Mencentang' : 'Membatalkan centang')." checklist \"{$item->title}\" di kartu \"{$card->title}\"",
                 [[
-                    'field'  => 'checklist',
-                    'label'  => "Checklist: {$item->title}",
+                    'field' => 'checklist',
+                    'label' => "Checklist: {$item->title}",
                     'before' => $oldDone ? 'Selesai' : 'Belum Selesai',
-                    'after'  => $validated['is_done'] ? 'Selesai' : 'Belum Selesai',
+                    'after' => $validated['is_done'] ? 'Selesai' : 'Belum Selesai',
                 ]],
                 $card->list_id,
                 $card->id
@@ -5171,7 +5419,7 @@ class WorkspaceController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => $this->formatCard($card),
+            'data' => $this->formatCard($card),
         ]);
     }
 
@@ -5182,9 +5430,9 @@ class WorkspaceController extends Controller
             return $denied;
         }
 
-        $item   = WorkspaceChecklist::findOrFail($id);
+        $item = WorkspaceChecklist::findOrFail($id);
         $cardId = $item->card_id;
-        $title  = $item->title;
+        $title = $item->title;
         $item->delete();
 
         $card = WorkspaceCard::with(['attachments.uploader:id,name,full_name', 'checklists', 'comments.user:id,name,full_name'])
@@ -5204,7 +5452,7 @@ class WorkspaceController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => $this->formatCard($card),
+            'data' => $this->formatCard($card),
         ]);
     }
 
@@ -5225,9 +5473,9 @@ class WorkspaceController extends Controller
         $body = trim($validated['body']);
 
         WorkspaceComment::create([
-            'card_id'   => $card->id,
-            'user_id'   => $request->user()?->id,
-            'body'      => $body,
+            'card_id' => $card->id,
+            'user_id' => $request->user()?->id,
+            'body' => $body,
             'is_system' => false,
         ]);
 
@@ -5247,7 +5495,7 @@ class WorkspaceController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => $this->formatCard($card),
+            'data' => $this->formatCard($card),
         ], 201);
     }
 
@@ -5259,8 +5507,8 @@ class WorkspaceController extends Controller
         }
 
         $comment = WorkspaceComment::findOrFail($id);
-        $cardId  = $comment->card_id;
-        $body    = $comment->body;
+        $cardId = $comment->card_id;
+        $body = $comment->body;
         $comment->delete();
 
         $card = WorkspaceCard::with(['attachments.uploader:id,name,full_name', 'checklists', 'comments.user:id,name,full_name'])
@@ -5280,7 +5528,7 @@ class WorkspaceController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data'   => $this->formatCard($card),
+            'data' => $this->formatCard($card),
         ]);
     }
 }

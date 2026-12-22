@@ -21,12 +21,16 @@ class WorkspaceCard extends Model
         'cover_attachment_id',
         'position',
         'created_by',
+        // Tambahkan 'is_archived' di $fillable, dan di $casts:
+        'is_archived' => 'boolean',
     ];
 
     protected $casts = [
         'labels'       => 'array',
         'assignee_ids' => 'array',
         'is_completed' => 'boolean',
+        // Tambahkan 'is_archived' di $fillable, dan di $casts:
+        'is_archived' => 'boolean',
     ];
 
     public function board(): BelongsTo

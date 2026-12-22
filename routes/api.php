@@ -350,7 +350,7 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
 
     Route::post('/workspace/boards/{boardId}/presence', [WorkspaceController::class, 'heartbeat']);
     Route::get('/workspace/boards/{boardId}/activities', [WorkspaceController::class, 'activities']);
-    Route::post('/workspace/cards/{cardId}/links', [WorkspaceController::class, 'storeLink']);
+    // Route::post('/workspace/cards/{cardId}/links', [WorkspaceController::class, 'storeLink']);
 
     // Workspace Presence (Online Users) & Activity Log
     // Route::post('/workspace/boards/{boardId}/presence', [WorkspaceController::class, 'heartbeat']);
@@ -359,6 +359,19 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
 
     // Lampiran Link / URL pada Kartu
     Route::post('/workspace/cards/{cardId}/links', [WorkspaceController::class, 'storeLinkAttachment']);
+
+    // List Actions (Copy, Move, Move All Cards, Sort, Pin, Watch, Automation, Archive & Restore)
+    Route::post('/workspace/lists/{id}/copy', [WorkspaceController::class, 'copyList']);
+    Route::post('/workspace/lists/{id}/move', [WorkspaceController::class, 'moveList']);
+    Route::post('/workspace/lists/{id}/move-all-cards', [WorkspaceController::class, 'moveAllCards']);
+    Route::post('/workspace/lists/{id}/sort', [WorkspaceController::class, 'sortListCards']);
+    Route::post('/workspace/lists/{id}/pin', [WorkspaceController::class, 'togglePinList']);
+    Route::post('/workspace/lists/{id}/watch', [WorkspaceController::class, 'toggleWatchList']);
+    Route::post('/workspace/lists/{id}/automation', [WorkspaceController::class, 'saveListAutomation']);
+    Route::post('/workspace/lists/{id}/archive', [WorkspaceController::class, 'archiveList']);
+    Route::post('/workspace/lists/{id}/restore', [WorkspaceController::class, 'restoreList']);
+    Route::post('/workspace/lists/{id}/archive-all-cards', [WorkspaceController::class, 'archiveAllCards']);
+    Route::post('/workspace/cards/{id}/restore', [WorkspaceController::class, 'restoreCard']);
 });
 
 Route::middleware('auth:sanctum')->prefix('mobile')->group(function () {
