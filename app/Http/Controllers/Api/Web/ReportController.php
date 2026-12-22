@@ -1156,7 +1156,8 @@ class ReportController extends Controller
             (int) Cache::get('api_web_accounts_ver', 1),
         ]);
 
-        return "api_web_reports_v{$sig}_{$suffix}";
+        // return "api_web_reports_v{$sig}_{$suffix}";
+        return "api_web_reports_v2_{$sig}_{$suffix}";
     }
 
     private ?bool $hasExcludeReportColumn = null;
@@ -1309,7 +1310,7 @@ class ReportController extends Controller
             } elseif (str_starts_with($code, '3')) {
                 $accType = 'Kewajiban';
                 $balance = $totalCredit - $totalDebit;
-            } elseif (str_starts_with($code, '4')) {
+            } elseif (str_starts_with($code, '4') || str_starts_with($code, '8')) {
                 $accType = 'Modal';
                 $balance = $totalCredit - $totalDebit;
             } elseif (str_starts_with($code, '5')) {
@@ -1416,8 +1417,18 @@ class ReportController extends Controller
                 } else {
                     $cashFlowData['investing_out'] += $amount;
                 }
+            // } elseif (
+            //     str_starts_with($lawanCode, '4') ||
+            //     (str_starts_with($lawanCode, '3') && !str_starts_with($lawanCode, '31'))
+            // ) {
+            //     if ($isCashIn) {
+            //         $cashFlowData['financing_in'] += $amount;
+            //     } else {
+            //         $cashFlowData['financing_out'] += $amount;
+            //     }
             } elseif (
                 str_starts_with($lawanCode, '4') ||
+                str_starts_with($lawanCode, '8') ||
                 (str_starts_with($lawanCode, '3') && !str_starts_with($lawanCode, '31'))
             ) {
                 if ($isCashIn) {
