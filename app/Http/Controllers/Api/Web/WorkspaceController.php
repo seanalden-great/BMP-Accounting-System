@@ -4268,7 +4268,7 @@ class WorkspaceController extends Controller
 
         $user = $request->user();
         $userId = $user?->id;
-        $this->formatBoardPayload($activeBoard, $userId);
+        
         $defaultBoard = $this->ensureDefaultBoard($userId);
 
         $boards = WorkspaceBoard::orderByDesc('is_starred')
@@ -4279,6 +4279,8 @@ class WorkspaceController extends Controller
         $activeBoard = $requestedBoardId > 0
             ? (WorkspaceBoard::find($requestedBoardId) ?? $defaultBoard)
             : $defaultBoard;
+
+        $this->formatBoardPayload($activeBoard, $userId);
 
         // Catat kehadiran user yang sedang membuka board ini
         $this->touchPresence($activeBoard->id, $userId, null);
