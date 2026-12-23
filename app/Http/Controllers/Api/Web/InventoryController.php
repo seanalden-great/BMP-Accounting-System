@@ -1096,8 +1096,13 @@ class InventoryController extends Controller
     }
 
     // GET /api/web/inventory/dashboard
-    public function dashboard(Request $request): JsonResponse
+    public function dashboard(Request $request, Product $products): JsonResponse
     {
+        $inStockProducts = $products
+            ->filter(fn($p) => (float) $p->total_stock > 0)
+            ->sortByDesc('total_stock')
+            ->values();
+
         $key = $this->cacheKey('dashboard');
 
         if ($request->boolean('refresh')) {
@@ -1235,6 +1240,7 @@ class InventoryController extends Controller
         return response()->json([
             'status' => 'success',
             'data'   => $payload,
+            'inStockProducts' => $inStockProducts,
         ]);
     }
 
