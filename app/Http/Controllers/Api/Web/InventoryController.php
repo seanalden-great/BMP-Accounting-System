@@ -1096,14 +1096,158 @@ class InventoryController extends Controller
     }
 
     // GET /api/web/inventory/dashboard
-    public function dashboard(Request $request, Product $products): JsonResponse
-    {
-        $inStockProducts = $products
-            ->filter(fn($p) => (float) $p->total_stock > 0)
-            ->sortByDesc('total_stock')
-            ->values();
+    // public function dashboard(Request $request, Product $products): JsonResponse
+    // {
+    //     $inStockProducts = $products
+    //         ->filter(fn($p) => (float) $p->total_stock > 0)
+    //         ->sortByDesc('total_stock')
+    //         ->values();
 
-        $key = $this->cacheKey('dashboard');
+    //     $key = $this->cacheKey('dashboard');
+
+    //     if ($request->boolean('refresh')) {
+    //         Cache::forget($key);
+    //     }
+
+    //     $payload = Cache::remember($key, now()->addSeconds(60), function () {
+    //         $today         = Carbon::today();
+    //         $todayStr      = $today->toDateString();
+    //         $tomorrowStr   = $today->copy()->addDay()->toDateString();
+    //         $sevenDaysFrom = $today->copy()->subDays(6)->toDateString();
+    //         $thirtyDaysAgo = $today->copy()->subDays(29)->toDateString();
+
+    //         // 1. Total Stok Seluruh Gudang
+    //         $totalStock = (int) ProductStock::sum('quantity');
+
+    //         // 2. Pergerakan 7 Hari (termasuk Hari Ini) -> 3 query GROUP BY (menggantikan 32 query loop!)
+    //         $purchase7Map = DB::table('purchase_items')
+    //             ->join('purchases', 'purchase_items.purchase_id', '=', 'purchases.id')
+    //             ->where('purchases.date', '>=', $sevenDaysFrom)
+    //             ->where('purchases.date', '<', $tomorrowStr)
+    //             ->select(
+    //                 DB::raw('DATE(purchases.date) as d'),
+    //                 DB::raw('COALESCE(SUM(purchase_items.quantity), 0) as qty')
+    //             )
+    //             ->groupBy('d')
+    //             ->pluck('qty', 'd');
+
+    //         $sale7Map = DB::table('sale_items')
+    //             ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
+    //             ->where('sales.date', '>=', $sevenDaysFrom)
+    //             ->where('sales.date', '<', $tomorrowStr)
+    //             ->select(
+    //                 DB::raw('DATE(sales.date) as d'),
+    //                 DB::raw('COALESCE(SUM(sale_items.quantity), 0) as qty')
+    //             )
+    //             ->groupBy('d')
+    //             ->pluck('qty', 'd');
+
+    //         $adj7Map = DB::table('stock_adjustments')
+    //             ->where('date', '>=', $sevenDaysFrom)
+    //             ->where('date', '<', $tomorrowStr)
+    //             ->where('status', 'Approved')
+    //             ->where(function ($q) {
+    //                 $q->whereNull('reason')->orWhere('reason', 'NOT LIKE', '%[MUTASI%');
+    //             })
+    //             ->select(
+    //                 DB::raw('DATE(date) as d'),
+    //                 DB::raw("COALESCE(SUM(CASE WHEN type = 'Penambahan' THEN quantity ELSE 0 END), 0) as qty_in"),
+    //                 DB::raw("COALESCE(SUM(CASE WHEN type = 'Pengurangan' THEN quantity ELSE 0 END), 0) as qty_out")
+    //             )
+    //             ->groupBy('d')
+    //             ->get()
+    //             ->keyBy('d');
+
+    //         $chart7Labels = [];
+    //         $chart7In     = [];
+    //         $chart7Out    = [];
+
+    //         for ($i = 6; $i >= 0; $i--) {
+    //             $dateObj        = $today->copy()->subDays($i);
+    //             $dateStr        = $dateObj->toDateString();
+    //             $adjRow         = $adj7Map->get($dateStr);
+    //             $chart7Labels[] = $dateObj->translatedFormat('d M');
+    //             $chart7In[]     = (int) ($purchase7Map[$dateStr] ?? 0) + (int) ($adjRow->qty_in ?? 0);
+    //             $chart7Out[]    = (int) ($sale7Map[$dateStr] ?? 0) + (int) ($adjRow->qty_out ?? 0);
+    //         }
+
+    //         // Hari ini = elemen terakhir grafik 7 hari (0 query tambahan!)
+    //         $todayIn  = end($chart7In) ?: 0;
+    //         $todayOut = end($chart7Out) ?: 0;
+
+    //         // 3. Produk Stok Menipis -> filter langsung di MySQL (tanpa load semua produk)
+    //         $lowStockProducts = Product::query()
+    //             ->leftJoin('product_stocks', 'products.sku', '=', 'product_stocks.product_sku')
+    //             ->select(
+    //                 'products.id',
+    //                 'products.sku',
+    //                 'products.name',
+    //                 'products.category',
+    //                 'products.unit',
+    //                 'products.min_stock',
+    //                 DB::raw('COALESCE(SUM(product_stocks.quantity), 0) as total_stock')
+    //             )
+    //             ->groupBy(
+    //                 'products.id',
+    //                 'products.sku',
+    //                 'products.name',
+    //                 'products.category',
+    //                 'products.unit',
+    //                 'products.min_stock'
+    //             )
+    //             ->havingRaw('(products.min_stock > 0 AND COALESCE(SUM(product_stocks.quantity), 0) < products.min_stock) OR COALESCE(SUM(product_stocks.quantity), 0) <= 0')
+    //             ->orderBy('total_stock', 'asc')
+    //             ->get()
+    //             ->map(fn($p) => [
+    //                 'id'          => (int) $p->id,
+    //                 'sku'         => $p->sku,
+    //                 'name'        => $p->name,
+    //                 'category'    => $p->category,
+    //                 'unit'        => $p->unit ?: 'Unit',
+    //                 'min_stock'   => (int) ($p->min_stock ?? 0),
+    //                 'total_stock' => (int) ($p->total_stock ?? 0),
+    //             ])
+    //             ->values();
+
+    //         // 4. Grafik 30 Hari: Gula Keluar Terbanyak per PG / Kategori (range scan ramah index)
+    //         $topPgOut = DB::table('sale_items')
+    //             ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
+    //             ->join('products', 'sale_items.product_sku', '=', 'products.sku')
+    //             ->where('sales.date', '>=', $thirtyDaysAgo)
+    //             ->where('sales.date', '<', $tomorrowStr)
+    //             ->select(
+    //                 DB::raw("COALESCE(NULLIF(products.category, ''), 'Tanpa Kategori / PG') as pg_name"),
+    //                 DB::raw('SUM(sale_items.quantity) as total_out')
+    //             )
+    //             ->groupBy('pg_name')
+    //             ->orderByDesc('total_out')
+    //             ->limit(7)
+    //             ->get();
+
+    //         return [
+    //             'totalStock'       => $totalStock,
+    //             'todayIn'          => (int) $todayIn,
+    //             'todayOut'         => (int) $todayOut,
+    //             'lowStockProducts' => $lowStockProducts,
+    //             'chart7Labels'     => $chart7Labels,
+    //             'chart7In'         => $chart7In,
+    //             'chart7Out'        => $chart7Out,
+    //             'chart30Labels'    => $topPgOut->pluck('pg_name')->values(),
+    //             'chart30Values'    => $topPgOut->pluck('total_out')->map(fn($v) => (int) $v)->values(),
+    //         ];
+    //     });
+
+    //     return response()->json([
+    //         'status' => 'success',
+    //         'data'   => $payload,
+    //         'inStockProducts' => $inStockProducts,
+    //     ]);
+    // }
+
+    // GET /api/web/inventory/dashboard
+    public function dashboard(Request $request): JsonResponse
+    {
+        $key = $this->cacheKey('dashboard_v2');
 
         if ($request->boolean('refresh')) {
             Cache::forget($key);
@@ -1111,7 +1255,6 @@ class InventoryController extends Controller
 
         $payload = Cache::remember($key, now()->addSeconds(60), function () {
             $today         = Carbon::today();
-            $todayStr      = $today->toDateString();
             $tomorrowStr   = $today->copy()->addDay()->toDateString();
             $sevenDaysFrom = $today->copy()->subDays(6)->toDateString();
             $thirtyDaysAgo = $today->copy()->subDays(29)->toDateString();
@@ -1119,7 +1262,7 @@ class InventoryController extends Controller
             // 1. Total Stok Seluruh Gudang
             $totalStock = (int) ProductStock::sum('quantity');
 
-            // 2. Pergerakan 7 Hari (termasuk Hari Ini) -> 3 query GROUP BY (menggantikan 32 query loop!)
+            // 2. Pergerakan 7 Hari (termasuk Hari Ini) -> 3 query GROUP BY
             $purchase7Map = DB::table('purchase_items')
                 ->join('purchases', 'purchase_items.purchase_id', '=', 'purchases.id')
                 ->where('purchases.date', '>=', $sevenDaysFrom)
@@ -1171,12 +1314,12 @@ class InventoryController extends Controller
                 $chart7Out[]    = (int) ($sale7Map[$dateStr] ?? 0) + (int) ($adjRow->qty_out ?? 0);
             }
 
-            // Hari ini = elemen terakhir grafik 7 hari (0 query tambahan!)
+            // Hari ini = elemen terakhir grafik 7 hari
             $todayIn  = end($chart7In) ?: 0;
             $todayOut = end($chart7Out) ?: 0;
 
-            // 3. Produk Stok Menipis -> filter langsung di MySQL (tanpa load semua produk)
-            $lowStockProducts = Product::query()
+            // 3. Rekap stok semua produk dalam 1 query GROUP BY (untuk lowStockProducts & inStockProducts)
+            $allProductStocks = Product::query()
                 ->leftJoin('product_stocks', 'products.sku', '=', 'product_stocks.product_sku')
                 ->select(
                     'products.id',
@@ -1195,8 +1338,6 @@ class InventoryController extends Controller
                     'products.unit',
                     'products.min_stock'
                 )
-                ->havingRaw('(products.min_stock > 0 AND COALESCE(SUM(product_stocks.quantity), 0) < products.min_stock) OR COALESCE(SUM(product_stocks.quantity), 0) <= 0')
-                ->orderBy('total_stock', 'asc')
                 ->get()
                 ->map(fn($p) => [
                     'id'          => (int) $p->id,
@@ -1206,10 +1347,19 @@ class InventoryController extends Controller
                     'unit'        => $p->unit ?: 'Unit',
                     'min_stock'   => (int) ($p->min_stock ?? 0),
                     'total_stock' => (int) ($p->total_stock ?? 0),
-                ])
+                ]);
+
+            $lowStockProducts = $allProductStocks
+                ->filter(fn($p) => ($p['min_stock'] > 0 && $p['total_stock'] <= $p['min_stock']) || $p['total_stock'] <= 0)
+                ->sortBy('total_stock')
                 ->values();
 
-            // 4. Grafik 30 Hari: Gula Keluar Terbanyak per PG / Kategori (range scan ramah index)
+            $inStockProducts = $allProductStocks
+                ->filter(fn($p) => $p['total_stock'] > 0)
+                ->sortByDesc('total_stock')
+                ->values();
+
+            // 4. Grafik 30 Hari: Gula Keluar Terbanyak per PG / Kategori
             $topPgOut = DB::table('sale_items')
                 ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
                 ->join('products', 'sale_items.product_sku', '=', 'products.sku')
@@ -1229,6 +1379,7 @@ class InventoryController extends Controller
                 'todayIn'          => (int) $todayIn,
                 'todayOut'         => (int) $todayOut,
                 'lowStockProducts' => $lowStockProducts,
+                'inStockProducts'  => $inStockProducts,
                 'chart7Labels'     => $chart7Labels,
                 'chart7In'         => $chart7In,
                 'chart7Out'        => $chart7Out,
@@ -1240,7 +1391,6 @@ class InventoryController extends Controller
         return response()->json([
             'status' => 'success',
             'data'   => $payload,
-            'inStockProducts' => $inStockProducts,
         ]);
     }
 
