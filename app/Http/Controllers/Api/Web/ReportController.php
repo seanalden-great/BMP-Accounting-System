@@ -1157,7 +1157,8 @@ class ReportController extends Controller
         ]);
 
         // return "api_web_reports_v{$sig}_{$suffix}";
-        return "api_web_reports_v2_{$sig}_{$suffix}";
+        // return "api_web_reports_v2_{$sig}_{$suffix}";
+        return "api_web_reports_v3_{$sig}_{$suffix}";
     }
 
     private ?bool $hasExcludeReportColumn = null;
@@ -1251,6 +1252,120 @@ class ReportController extends Controller
     }
 
     // Hitung saldo akun & laba bersih dalam 1 query SQL (hanya untuk profit-loss & balance-sheet)
+    // private function buildAccountSummary(?string $startDate, ?string $endDate, string $reportType): array
+    // {
+    //     $endNextDay = $endDate ? Carbon::parse($endDate)->addDay()->toDateString() : null;
+
+    //     $query = DB::table('journal_entries')
+    //         ->join('journals', 'journal_entries.journal_id', '=', 'journals.id')
+    //         ->join('accounts', 'journal_entries.account_code', '=', 'accounts.code')
+    //         ->where('accounts.is_header', false);
+
+    //     if ($this->supportsExcludeReportColumn()) {
+    //         $query->where('accounts.exclude_from_report', false);
+    //     }
+
+    //     if ($reportType === 'profit-loss') {
+    //         $query->where(function ($q) {
+    //             $q->where('accounts.code', 'LIKE', '5%')
+    //                 ->orWhere('accounts.code', 'LIKE', '6%')
+    //                 ->orWhere('accounts.code', 'LIKE', '7%');
+    //         });
+    //     }
+
+    //     // Neraca bersifat kumulatif s/d tanggal akhir; Laba Rugi sesuai rentang periode
+    //     if ($reportType === 'balance-sheet') {
+    //         if ($endNextDay) {
+    //             $query->where('journals.date', '<', $endNextDay);
+    //         }
+    //     } elseif ($startDate && $endNextDay) {
+    //         $query->where('journals.date', '>=', $startDate)
+    //             ->where('journals.date', '<', $endNextDay);
+    //     }
+
+    //     $rows = $query->select(
+    //         'accounts.code',
+    //         'accounts.name',
+    //         DB::raw('COALESCE(SUM(journal_entries.debit), 0) as total_debit'),
+    //         DB::raw('COALESCE(SUM(journal_entries.credit), 0) as total_credit')
+    //     )
+    //         ->groupBy('accounts.code', 'accounts.name')
+    //         ->orderBy('accounts.code', 'asc')
+    //         ->get();
+
+    //     $reportData = [];
+    //     $netProfit  = 0.0;
+
+    //     foreach ($rows as $row) {
+    //         $code        = $row->code;
+    //         $totalDebit  = (float) $row->total_debit;
+    //         $totalCredit = (float) $row->total_credit;
+    //         $balance     = 0.0;
+    //         $accType     = '';
+
+    //         if (str_starts_with($code, '1') || str_starts_with($code, '2')) {
+    //             $accType = 'Harta';
+    //             $balance = str_starts_with($code, '21')
+    //                 ? ($totalCredit - $totalDebit)
+    //                 : ($totalDebit - $totalCredit);
+    //         } elseif (str_starts_with($code, '3')) {
+    //             $accType = 'Kewajiban';
+    //             $balance = $totalCredit - $totalDebit;
+    //         } elseif (str_starts_with($code, '4') || str_starts_with($code, '8')) {
+    //             $accType = 'Modal';
+    //             $balance = $totalCredit - $totalDebit;
+    //         } elseif (str_starts_with($code, '5')) {
+    //             $accType    = 'Pendapatan';
+    //             $balance    = $totalCredit - $totalDebit;
+    //             $netProfit += $balance;
+    //         } elseif (str_starts_with($code, '6')) {
+    //             $accType    = 'HPP';
+    //             $balance    = $totalDebit - $totalCredit;
+    //             $netProfit -= $balance;
+    //         } elseif (str_starts_with($code, '7')) {
+    //             $accType    = 'Beban';
+    //             $balance    = $totalDebit - $totalCredit;
+    //             $netProfit -= $balance;
+    //         }
+
+    //         if ($balance != 0.0) {
+    //             $reportData[] = [
+    //                 'code'    => $code,
+    //                 'name'    => $row->name,
+    //                 'type'    => $accType,
+    //                 'balance' => $balance,
+    //             ];
+    //         }
+    //     }
+
+    //     return compact('reportData', 'netProfit');
+    // }
+
+    private function resolveAccountType(string $code): string
+    {
+        if (str_starts_with($code, '1') || str_starts_with($code, '2')) {
+            return 'Harta';
+        }
+        if (str_starts_with($code, '3')) {
+            return 'Kewajiban';
+        }
+        if (str_starts_with($code, '4') || str_starts_with($code, '8')) {
+            return 'Modal';
+        }
+        if (str_starts_with($code, '5')) {
+            return 'Pendapatan';
+        }
+        if (str_starts_with($code, '6')) {
+            return 'HPP';
+        }
+        if (str_starts_with($code, '7')) {
+            return 'Beban';
+        }
+
+        return '';
+    }
+
+    // Hitung saldo akun detail + subtotal akun induk (header) secara hierarkis
     private function buildAccountSummary(?string $startDate, ?string $endDate, string $reportType): array
     {
         $endNextDay = $endDate ? Carbon::parse($endDate)->addDay()->toDateString() : null;
@@ -1292,47 +1407,182 @@ class ReportController extends Controller
             ->orderBy('accounts.code', 'asc')
             ->get();
 
-        $reportData = [];
-        $netProfit  = 0.0;
+        $detailByCode = [];
+        $netProfit    = 0.0;
 
         foreach ($rows as $row) {
-            $code        = $row->code;
+            $code        = (string) $row->code;
+            $accType     = $this->resolveAccountType($code);
             $totalDebit  = (float) $row->total_debit;
             $totalCredit = (float) $row->total_credit;
             $balance     = 0.0;
-            $accType     = '';
 
-            if (str_starts_with($code, '1') || str_starts_with($code, '2')) {
-                $accType = 'Harta';
+            if ($accType === 'Harta') {
                 $balance = str_starts_with($code, '21')
                     ? ($totalCredit - $totalDebit)
                     : ($totalDebit - $totalCredit);
-            } elseif (str_starts_with($code, '3')) {
-                $accType = 'Kewajiban';
+            } elseif ($accType === 'Kewajiban' || $accType === 'Modal') {
                 $balance = $totalCredit - $totalDebit;
-            } elseif (str_starts_with($code, '4') || str_starts_with($code, '8')) {
-                $accType = 'Modal';
-                $balance = $totalCredit - $totalDebit;
-            } elseif (str_starts_with($code, '5')) {
-                $accType    = 'Pendapatan';
+            } elseif ($accType === 'Pendapatan') {
                 $balance    = $totalCredit - $totalDebit;
                 $netProfit += $balance;
-            } elseif (str_starts_with($code, '6')) {
-                $accType    = 'HPP';
-                $balance    = $totalDebit - $totalCredit;
-                $netProfit -= $balance;
-            } elseif (str_starts_with($code, '7')) {
-                $accType    = 'Beban';
+            } elseif ($accType === 'HPP' || $accType === 'Beban') {
                 $balance    = $totalDebit - $totalCredit;
                 $netProfit -= $balance;
             }
 
-            if ($balance != 0.0) {
-                $reportData[] = [
+            if ($accType !== '' && $balance != 0.0) {
+                $detailByCode[$code] = [
                     'code'    => $code,
-                    'name'    => $row->name,
+                    'name'    => (string) $row->name,
                     'type'    => $accType,
                     'balance' => $balance,
+                ];
+            }
+        }
+
+        // Tarik struktur CoA (header + detail) agar setiap anak akun dipetakan ke akun induknya
+        $coaQuery = DB::table('accounts')
+            ->orderBy('code', 'asc')
+            ->select(['code', 'name', 'is_header', 'level']);
+
+        if ($reportType === 'profit-loss') {
+            $coaQuery->where(function ($q) {
+                $q->where('code', 'LIKE', '5%')
+                    ->orWhere('code', 'LIKE', '6%')
+                    ->orWhere('code', 'LIKE', '7%');
+            });
+        }
+
+        $allAccounts          = $coaQuery->get();
+        $headerStackByType    = [];
+        $headerMeta           = [];
+        $headerTotals         = [];
+        $headerHasActiveChild = [];
+        $ancestorsByDetail    = [];
+
+        foreach ($allAccounts as $acc) {
+            $code    = (string) $acc->code;
+            $accType = $this->resolveAccountType($code);
+            if ($accType === '') {
+                continue;
+            }
+
+            $level    = (int) ($acc->level ?? 0);
+            $isHeader = (bool) $acc->is_header;
+
+            if (!isset($headerStackByType[$accType])) {
+                $headerStackByType[$accType] = [];
+            }
+
+            if ($isHeader) {
+                while (
+                    !empty($headerStackByType[$accType]) &&
+                    end($headerStackByType[$accType])['level'] >= $level
+                ) {
+                    array_pop($headerStackByType[$accType]);
+                }
+
+                $parentCodes = array_column($headerStackByType[$accType], 'code');
+                $entry       = [
+                    'code'        => $code,
+                    'name'        => (string) $acc->name,
+                    'type'        => $accType,
+                    'level'       => $level,
+                    'parentCodes' => $parentCodes,
+                ];
+
+                $headerStackByType[$accType][] = $entry;
+                $headerMeta[$code]             = $entry;
+                continue;
+            }
+
+            if (!isset($detailByCode[$code])) {
+                continue;
+            }
+
+            $stack            = $headerStackByType[$accType];
+            $matchedAncestors = [];
+
+            // 1. Utamakan akun induk pada stack yang level-nya lebih kecil dari akun anak
+            foreach ($stack as $h) {
+                if ($h['level'] < $level) {
+                    $matchedAncestors[] = $h['code'];
+                }
+            }
+
+            // 2. Fallback jika level belum diatur (mis. header & anak sama-sama level 0)
+            if (empty($matchedAncestors) && !empty($stack)) {
+                foreach ($stack as $h) {
+                    if (str_starts_with($code, $h['code'])) {
+                        $matchedAncestors[] = $h['code'];
+                    }
+                }
+                if (empty($matchedAncestors)) {
+                    $topHeader = end($stack);
+                    if ($topHeader && $topHeader['level'] <= $level) {
+                        $matchedAncestors[] = $topHeader['code'];
+                    }
+                }
+            }
+
+            $ancestorsByDetail[$code] = $matchedAncestors;
+            $detailBalance            = (float) $detailByCode[$code]['balance'];
+
+            foreach ($matchedAncestors as $hCode) {
+                $headerHasActiveChild[$hCode] = true;
+                $headerTotals[$hCode]         = ($headerTotals[$hCode] ?? 0.0) + $detailBalance;
+            }
+        }
+
+        // Susun output sesuai urutan kode CoA (hanya tampilkan akun induk yang memiliki anak aktif)
+        $reportData = [];
+        $emitted    = [];
+
+        foreach ($allAccounts as $acc) {
+            $code     = (string) $acc->code;
+            $isHeader = (bool) $acc->is_header;
+
+            if ($isHeader) {
+                if (empty($headerHasActiveChild[$code])) {
+                    continue;
+                }
+                $meta         = $headerMeta[$code];
+                $reportData[] = [
+                    'code'        => $code,
+                    'name'        => $meta['name'],
+                    'type'        => $meta['type'],
+                    'balance'     => (float) ($headerTotals[$code] ?? 0.0),
+                    'isHeader'    => true,
+                    'level'       => $meta['level'],
+                    'parentCodes' => $meta['parentCodes'],
+                ];
+                $emitted[$code] = true;
+            } elseif (isset($detailByCode[$code])) {
+                $d            = $detailByCode[$code];
+                $reportData[] = [
+                    'code'        => $code,
+                    'name'        => $d['name'],
+                    'type'        => $d['type'],
+                    'balance'     => $d['balance'],
+                    'isHeader'    => false,
+                    'level'       => (int) ($acc->level ?? 0),
+                    'parentCodes' => $ancestorsByDetail[$code] ?? [],
+                ];
+                $emitted[$code] = true;
+            }
+        }
+
+        foreach ($detailByCode as $code => $d) {
+            if (!isset($emitted[$code])) {
+                $reportData[] = [
+                    'code'        => $code,
+                    'name'        => $d['name'],
+                    'type'        => $d['type'],
+                    'balance'     => $d['balance'],
+                    'isHeader'    => false,
+                    'level'       => 0,
+                    'parentCodes' => [],
                 ];
             }
         }
@@ -1417,15 +1667,15 @@ class ReportController extends Controller
                 } else {
                     $cashFlowData['investing_out'] += $amount;
                 }
-            // } elseif (
-            //     str_starts_with($lawanCode, '4') ||
-            //     (str_starts_with($lawanCode, '3') && !str_starts_with($lawanCode, '31'))
-            // ) {
-            //     if ($isCashIn) {
-            //         $cashFlowData['financing_in'] += $amount;
-            //     } else {
-            //         $cashFlowData['financing_out'] += $amount;
-            //     }
+                // } elseif (
+                //     str_starts_with($lawanCode, '4') ||
+                //     (str_starts_with($lawanCode, '3') && !str_starts_with($lawanCode, '31'))
+                // ) {
+                //     if ($isCashIn) {
+                //         $cashFlowData['financing_in'] += $amount;
+                //     } else {
+                //         $cashFlowData['financing_out'] += $amount;
+                //     }
             } elseif (
                 str_starts_with($lawanCode, '4') ||
                 str_starts_with($lawanCode, '8') ||
@@ -1597,14 +1847,24 @@ class ReportController extends Controller
         $liabilities = $reportCollection->where('type', 'Kewajiban')->values();
         $equities    = $reportCollection->where('type', 'Modal')->values();
 
-        $totalRevenues        = (float) $revenues->sum('balance');
-        $totalCogs            = (float) $cogs->sum('balance');
-        $totalExpenses        = (float) $expenses->sum('balance');
+        // $totalRevenues        = (float) $revenues->sum('balance');
+        // $totalCogs            = (float) $cogs->sum('balance');
+        // $totalExpenses        = (float) $expenses->sum('balance');
+        // $grossProfit          = $totalRevenues - $totalCogs;
+        // $netProfit            = (float) $data['netProfit'];
+        // $totalAssets          = (float) $assets->sum('balance');
+        // $totalLiabilities     = (float) $liabilities->sum('balance');
+        // $totalEquities        = (float) $equities->sum('balance');
+        // $liabilitiesAndEquity = $totalLiabilities + $totalEquities + $netProfit;
+
+        $totalRevenues        = (float) $revenues->where('isHeader', false)->sum('balance');
+        $totalCogs            = (float) $cogs->where('isHeader', false)->sum('balance');
+        $totalExpenses        = (float) $expenses->where('isHeader', false)->sum('balance');
         $grossProfit          = $totalRevenues - $totalCogs;
         $netProfit            = (float) $data['netProfit'];
-        $totalAssets          = (float) $assets->sum('balance');
-        $totalLiabilities     = (float) $liabilities->sum('balance');
-        $totalEquities        = (float) $equities->sum('balance');
+        $totalAssets          = (float) $assets->where('isHeader', false)->sum('balance');
+        $totalLiabilities     = (float) $liabilities->where('isHeader', false)->sum('balance');
+        $totalEquities        = (float) $equities->where('isHeader', false)->sum('balance');
         $liabilitiesAndEquity = $totalLiabilities + $totalEquities + $netProfit;
 
         $cashFlowData    = $data['cashFlowData'];
@@ -1649,7 +1909,29 @@ class ReportController extends Controller
                 ? '(Rp ' . number_format(abs($val), 0, ',', '.') . ')'
                 : 'Rp ' . number_format($val, 0, ',', '.');
 
+            $renderExcelRows = function ($list) use ($fmt) {
+                $minLevel = $list->min('level') ?? 0;
+                foreach ($list as $a) {
+                    $isHeader    = !empty($a['isHeader']);
+                    $level       = (int) ($a['level'] ?? $minLevel);
+                    $parentCount = count($a['parentCodes'] ?? []);
+                    $relLevel    = max(0, $level - $minLevel);
+                    $indentLevel = $isHeader ? $relLevel : max($relLevel, $parentCount);
+                    $indent      = str_repeat('&nbsp;&nbsp;&nbsp;&nbsp;', $indentLevel);
+                    $rowStyle    = $isHeader
+                        ? 'background-color:#f8fafc; font-weight:bold; color:#0f172a;'
+                        : '';
+
+                    echo '<tr style="' . $rowStyle . '">';
+                    echo '<td style="padding:6px; text-align:center;">' . e($a['code']) . '</td>';
+                    echo '<td style="padding:6px;">' . $indent . e($a['name']) . '</td>';
+                    echo '<td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td>';
+                    echo '</tr>';
+                }
+            };
+
             $callback = function () use (
+                $renderExcelRows,
                 $reportType,
                 $reportTitle,
                 $periodLabel,
@@ -1675,7 +1957,7 @@ class ReportController extends Controller
                 $netOperating,
                 $netInvesting,
                 $netFinancing,
-                $netCashIncrease
+                $netCashIncrease,
             ) {
                 echo '<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>';
                 echo '<table border="0" style="font-family: Arial, sans-serif;">';
@@ -1694,41 +1976,47 @@ class ReportController extends Controller
 
                 if ($reportType === 'profit-loss') {
                     echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">PENDAPATAN</td></tr>';
-                    foreach ($revenues as $a) {
-                        echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
-                    }
+                    // foreach ($revenues as $a) {
+                    //     echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
+                    // }
+                    $renderExcelRows($revenues);
                     echo '<tr style="font-weight:bold; background-color:#eff6ff;"><td colspan="2" style="padding:8px;">Total Pendapatan</td><td style="padding:8px; text-align:right;">' . $fmt($totalRevenues) . '</td></tr>';
 
                     echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">HARGA POKOK PENJUALAN (HPP)</td></tr>';
-                    foreach ($cogs as $a) {
-                        echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
-                    }
+                    // foreach ($cogs as $a) {
+                    //     echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
+                    // }
+                    $renderExcelRows($cogs);
                     echo '<tr style="font-weight:bold; background-color:#fff7ed;"><td colspan="2" style="padding:8px;">Total HPP</td><td style="padding:8px; text-align:right;">' . $fmt($totalCogs) . '</td></tr>';
                     echo '<tr style="font-weight:bold; background-color:#e2e8f0;"><td colspan="2" style="padding:8px;">LABA KOTOR</td><td style="padding:8px; text-align:right;">' . $fmt($grossProfit) . '</td></tr>';
 
-                    echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">BEBAN OPERASIONAL</td></tr>';
-                    foreach ($expenses as $a) {
-                        echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
-                    }
-                    echo '<tr style="font-weight:bold; background-color:#fef2f2;"><td colspan="2" style="padding:8px;">Total Beban Operasional</td><td style="padding:8px; text-align:right;">' . $fmt($totalExpenses) . '</td></tr>';
+                    echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">BEBAN</td></tr>';
+                    // foreach ($expenses as $a) {
+                    //     echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
+                    // }
+                    $renderExcelRows($expenses);
+                    echo '<tr style="font-weight:bold; background-color:#fef2f2;"><td colspan="2" style="padding:8px;">Total Beban</td><td style="padding:8px; text-align:right;">' . $fmt($totalExpenses) . '</td></tr>';
                     echo '<tr style="font-weight:bold; background-color:#d1fae5;"><td colspan="2" style="padding:10px;">LABA (RUGI) BERSIH</td><td style="padding:10px; text-align:right;">' . $fmt($netProfit) . '</td></tr>';
                 } elseif ($reportType === 'balance-sheet') {
                     echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">AKTIVA (HARTA)</td></tr>';
-                    foreach ($assets as $a) {
-                        echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
-                    }
+                    // foreach ($assets as $a) {
+                    //     echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
+                    // }
+                    $renderExcelRows($assets);
                     echo '<tr style="font-weight:bold; background-color:#d1fae5;"><td colspan="2" style="padding:8px;">TOTAL AKTIVA</td><td style="padding:8px; text-align:right;">' . $fmt($totalAssets) . '</td></tr>';
 
                     echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">KEWAJIBAN (UTANG)</td></tr>';
-                    foreach ($liabilities as $a) {
-                        echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
-                    }
+                    // foreach ($liabilities as $a) {
+                    //     echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
+                    // }
+                    $renderExcelRows($liabilities);
                     echo '<tr style="font-weight:bold;"><td colspan="2" style="padding:8px;">Total Kewajiban</td><td style="padding:8px; text-align:right;">' . $fmt($totalLiabilities) . '</td></tr>';
 
                     echo '<tr style="background-color:#f1f5f9; font-weight:bold;"><td colspan="3" style="padding:8px;">MODAL EKUITAS</td></tr>';
-                    foreach ($equities as $a) {
-                        echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
-                    }
+                    // foreach ($equities as $a) {
+                    //     echo '<tr><td style="padding:6px; text-align:center;">' . e($a['code']) . '</td><td style="padding:6px;">' . e($a['name']) . '</td><td style="padding:6px; text-align:right;">' . $fmt($a['balance']) . '</td></tr>';
+                    // }
+                    $renderExcelRows($equities);
                     echo '<tr><td style="padding:6px; text-align:center;">-</td><td style="padding:6px; font-weight:bold;">Laba Berjalan</td><td style="padding:6px; text-align:right; font-weight:bold;">' . $fmt($netProfit) . '</td></tr>';
                     echo '<tr style="font-weight:bold; background-color:#d1fae5;"><td colspan="2" style="padding:10px;">TOTAL PASIVA (KEWAJIBAN + MODAL)</td><td style="padding:10px; text-align:right;">' . $fmt($liabilitiesAndEquity) . '</td></tr>';
                 } elseif ($reportType === 'cash-flow') {
