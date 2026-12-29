@@ -134,6 +134,7 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::delete('/sales/payments/{paymentId}', [SaleController::class, 'destroyPayment']);
     Route::get('/sales/aging', [SaleController::class, 'receivableAging']);
     Route::get('/sales/efaktur', [SaleController::class, 'exportEfaktur']);
+    Route::get('/sales/approvals', [SaleController::class, 'pendingApprovals']);
     Route::get('/sales/{id}', [SaleController::class, 'show']);
     Route::put('/sales/{id}', [SaleController::class, 'update']);
     Route::delete('/sales/{id}', [SaleController::class, 'destroy']);
@@ -166,6 +167,7 @@ Route::middleware('auth:sanctum')->prefix('web')->group(function () {
     Route::put('/purchases/payments/{paymentId}', [PurchaseController::class, 'updatePayment']);
     Route::delete('/purchases/payments/{paymentId}', [PurchaseController::class, 'destroyPayment']);
     Route::get('/purchases/aging', [PurchaseController::class, 'payableAging']);
+    Route::get('/purchases/approvals', [PurchaseController::class, 'pendingApprovals']);
     Route::get('/purchases/{id}', [PurchaseController::class, 'show']);
     Route::put('/purchases/{id}', [PurchaseController::class, 'update']);
     Route::delete('/purchases/{id}', [PurchaseController::class, 'destroy']);

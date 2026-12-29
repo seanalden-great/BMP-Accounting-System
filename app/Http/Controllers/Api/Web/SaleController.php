@@ -6599,6 +6599,77 @@ class SaleController extends Controller
     private const MODULE_NAME   = 'Penjualan';
     private const CACHE_VER_KEY = 'api_web_sales_ver';
 
+    // GET /api/web/sales/approvals
+    public function pendingApprovals(Request $request): JsonResponse
+    {
+        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat Persetujuan Penjualan.', 'Persetujuan')) {
+            return $denied;
+        }
+
+        $key = $this->cacheKey('approvals_v1');
+
+        if ($request->boolean('refresh')) {
+            Cache::forget($key);
+        }
+
+        $pendingDocuments = Cache::remember($key, now()->addSeconds(60), function () {
+            $sales = Sale::with([
+                'contact:id,name',
+                'items:id,sale_id,product_sku,quantity,price,discount,tax_rate,sub_total',
+                'items.product:sku,name,unit',
+            ])
+                ->where('status', 'Menunggu Persetujuan')
+                ->orderByDesc('date')
+                ->orderByDesc('id')
+                ->get([
+                    'id',
+                    'date',
+                    'due_date',
+                    'reference_no',
+                    'contact_id',
+                    'total',
+                    'status',
+                    'notes',
+                ]);
+
+            return $sales->map(function ($sale) {
+                return [
+                    'id'               => $sale->id,
+                    'module'           => 'sale',
+                    'doc_type'         => 'Pesanan Penjualan (SO)',
+                    'date'             => $sale->date,
+                    'due_date'         => $sale->due_date,
+                    'reference_no'     => $sale->reference_no ?: "SO #{$sale->id}",
+                    'person'           => $sale->contact->name ?? '-',
+                    'amount'           => (float) $sale->total,
+                    'status'           => $sale->status,
+                    'notes'            => $sale->notes,
+                    'approve_endpoint' => "/sales/{$sale->id}/approve",
+                    'reject_endpoint'  => "/sales/{$sale->id}/reject",
+                    'items'            => $sale->items->map(function ($item) {
+                        return [
+                            'product_sku'  => $item->product_sku,
+                            'product_name' => $item->product->name ?? $item->product_sku,
+                            'quantity'     => (int) $item->quantity,
+                            'unit'         => $item->product->unit ?? 'Unit',
+                            'price'        => (float) $item->price,
+                            'discount'     => (float) ($item->discount ?? 0),
+                            'sub_total'    => (float) $item->sub_total,
+                        ];
+                    })->values(),
+                ];
+            })->values();
+        });
+
+        return response()->json([
+            'status' => 'success',
+            'data'   => [
+                'pendingDocuments' => $pendingDocuments,
+                'permissions'      => $this->salePermissions(),
+            ],
+        ]);
+    }
+
     private function salePermissions(): array
     {
         return [
