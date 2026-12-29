@@ -894,19 +894,88 @@ class ContactController extends Controller
     }
 
     // GET /api/web/contacts?type=Customer&search=...&page=1
+    // public function index(Request $request): JsonResponse
+    // {
+    //     $type   = trim((string) $request->query('type', ''));
+    //     $search = trim((string) $request->query('search', ''));
+    //     $page   = max(1, (int) $request->query('page', 1));
+
+    //     $key = $this->cacheKey('index_v3_' . md5("{$page}|{$type}|" . strtolower($search)));
+
+    //     if ($request->boolean('refresh')) {
+    //         Cache::forget($key);
+    //     }
+
+    //     $cached = Cache::remember($key, now()->addSeconds(60), function () use ($type, $search, $page) {
+    //         $query = Contact::select([
+    //             'id',
+    //             'name',
+    //             'type',
+    //             'tax_id_type',
+    //             'tax_id_number',
+    //             'bank_account_number',
+    //             'phone',
+    //             'email',
+    //             'address',
+    //         ])->orderBy('name', 'asc');
+
+    //         if ($type !== '') {
+    //             $query->where('type', $type);
+    //         }
+
+    //         if ($search !== '') {
+    //             $query->where(function ($q) use ($search) {
+    //                 $q->where('name', 'like', "%{$search}%")
+    //                     ->orWhere('tax_id_number', 'like', "%{$search}%")
+    //                     ->orWhere('bank_account_number', 'like', "%{$search}%")
+    //                     ->orWhere('phone', 'like', "%{$search}%")
+    //                     ->orWhere('email', 'like', "%{$search}%")
+    //                     ->orWhere('address', 'like', "%{$search}%");
+    //             });
+    //         }
+
+    //         $paginated = $query->paginate(15, ['*'], 'page', $page);
+
+    //         return [
+    //             'contacts'   => collect($paginated->items())->values(),
+    //             'pagination' => [
+    //                 'current_page' => $paginated->currentPage(),
+    //                 'last_page'    => $paginated->lastPage(),
+    //                 'per_page'     => $paginated->perPage(),
+    //                 'total'        => $paginated->total(),
+    //                 'from'         => $paginated->firstItem(),
+    //                 'to'           => $paginated->lastItem(),
+    //             ],
+    //         ];
+    //     });
+
+    //     $cached['permissions'] = [
+    //         'can_create' => CompanySetting::canAction('C', 'Kontak'),
+    //         'can_update' => CompanySetting::canAction('U', 'Kontak'),
+    //         'can_delete' => CompanySetting::canAction('D', 'Kontak'),
+    //     ];
+
+    //     return response()->json([
+    //         'status' => 'success',
+    //         'data'   => $cached,
+    //     ]);
+    // }
+
+    // GET /api/web/contacts?type=Customer&search=...&page=1&per_page=15
     public function index(Request $request): JsonResponse
     {
-        $type   = trim((string) $request->query('type', ''));
-        $search = trim((string) $request->query('search', ''));
-        $page   = max(1, (int) $request->query('page', 1));
+        $type    = trim((string) $request->query('type', ''));
+        $search  = trim((string) $request->query('search', ''));
+        $page    = max(1, (int) $request->query('page', 1));
+        $perPage = min(1000, max(1, (int) $request->query('per_page', 15)));
 
-        $key = $this->cacheKey('index_v3_' . md5("{$page}|{$type}|" . strtolower($search)));
+        $key = $this->cacheKey('index_v4_' . md5("{$page}|{$perPage}|{$type}|" . strtolower($search)));
 
         if ($request->boolean('refresh')) {
             Cache::forget($key);
         }
 
-        $cached = Cache::remember($key, now()->addSeconds(60), function () use ($type, $search, $page) {
+        $cached = Cache::remember($key, now()->addSeconds(60), function () use ($type, $search, $page, $perPage) {
             $query = Contact::select([
                 'id',
                 'name',
@@ -934,7 +1003,7 @@ class ContactController extends Controller
                 });
             }
 
-            $paginated = $query->paginate(15, ['*'], 'page', $page);
+            $paginated = $query->paginate($perPage, ['*'], 'page', $page);
 
             return [
                 'contacts'   => collect($paginated->items())->values(),
