@@ -157,9 +157,10 @@ class AuditLogController extends Controller
         $tableName = trim((string) $request->query('table_name', ''));
         $date      = trim((string) $request->query('date', ''));
         $page      = max(1, (int) $request->query('page', 1));
+        $perPage   = min(500, max(1, (int) $request->query('per_page', 20)));
         $refresh   = $request->boolean('refresh');
 
-        $queryCacheKey = 'api_web_audit_logs_v1_' . md5("{$page}|{$action}|{$tableName}|{$date}|" . strtolower($search));
+        $queryCacheKey = 'api_web_audit_logs_v2_' . md5("{$page}|{$action}|{$tableName}|{$date}|" . strtolower($search));
 
         if ($refresh) {
             Cache::forget($queryCacheKey);
@@ -191,7 +192,7 @@ class AuditLogController extends Controller
         });
 
         // 2. Cache hasil paginasi log selama 30 detik (bypass otomatis via ?refresh=1)
-        $result = Cache::remember($queryCacheKey, now()->addSeconds(30), function () use ($search, $action, $tableName, $date, $page) {
+        $result = Cache::remember($queryCacheKey, now()->addSeconds(30), function () use ($search, $action, $tableName, $date, $page, $perPage) {
             $query = DB::table('audit_logs')
                 ->leftJoin('users', 'audit_logs.user_id', '=', 'users.id')
                 ->orderByDesc('audit_logs.created_at')
