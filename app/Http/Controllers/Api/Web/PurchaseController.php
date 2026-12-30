@@ -3696,11 +3696,9 @@ use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\Product;
 use App\Models\ProductStock;
-use App\Models\Sale;
-use App\Models\SaleDelivery;
-use App\Models\SaleDeliveryItem;
-use App\Models\SaleItem;
-use App\Models\SalePayment;
+use App\Models\Purchase;
+use App\Models\PurchaseItem;
+use App\Models\PurchasePayment;
 use App\Models\Warehouse;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -3708,15 +3706,16 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
-class SaleController extends Controller
+class PurchaseController extends Controller
 {
-    private const MODULE_NAME   = 'Penjualan';
-    private const CACHE_VER_KEY = 'api_web_sales_ver';
+    private const MODULE_NAME = 'Pembelian';
 
-    // GET /api/web/sales/approvals
+    private const CACHE_VER_KEY = 'api_web_purchases_ver';
+
+    // GET /api/web/purchases/approvals
     public function pendingApprovals(Request $request): JsonResponse
     {
-        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat Persetujuan Penjualan.', 'Persetujuan')) {
+        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat Persetujuan Pembelian.', 'Persetujuan')) {
             return $denied;
         }
 
@@ -3727,9 +3726,9 @@ class SaleController extends Controller
         }
 
         $pendingDocuments = Cache::remember($key, now()->addSeconds(60), function () {
-            $sales = Sale::with([
+            $purchases = Purchase::with([
                 'contact:id,name',
-                'items:id,sale_id,product_sku,quantity,price,discount,tax_rate,sub_total',
+                'items:id,purchase_id,product_sku,quantity,price,discount,tax_rate,sub_total',
                 'items.product:sku,name,unit',
             ])
                 ->where('status', 'Menunggu Persetujuan')
@@ -3746,21 +3745,21 @@ class SaleController extends Controller
                     'notes',
                 ]);
 
-            return $sales->map(function ($sale) {
+            return $purchases->map(function ($purchase) {
                 return [
-                    'id'               => $sale->id,
-                    'module'           => 'sale',
-                    'doc_type'         => 'Pesanan Penjualan (SO)',
-                    'date'             => $sale->date,
-                    'due_date'         => $sale->due_date,
-                    'reference_no'     => $sale->reference_no ?: "SO #{$sale->id}",
-                    'person'           => $sale->contact->name ?? '-',
-                    'amount'           => (float) $sale->total,
-                    'status'           => $sale->status,
-                    'notes'            => $sale->notes,
-                    'approve_endpoint' => "/sales/{$sale->id}/approve",
-                    'reject_endpoint'  => "/sales/{$sale->id}/reject",
-                    'items'            => $sale->items->map(function ($item) {
+                    'id'               => $purchase->id,
+                    'module'           => 'purchase',
+                    'doc_type'         => 'Pesanan Pembelian (PO)',
+                    'date'             => $purchase->date,
+                    'due_date'         => $purchase->due_date,
+                    'reference_no'     => $purchase->reference_no ?: "PO #{$purchase->id}",
+                    'person'           => $purchase->contact->name ?? '-',
+                    'amount'           => (float) $purchase->total,
+                    'status'           => $purchase->status,
+                    'notes'            => $purchase->notes,
+                    'approve_endpoint' => "/purchases/{$purchase->id}/approve",
+                    'reject_endpoint'  => "/purchases/{$purchase->id}/reject",
+                    'items'            => $purchase->items->map(function ($item) {
                         return [
                             'product_sku'  => $item->product_sku,
                             'product_name' => $item->product->name ?? $item->product_sku,
@@ -3779,12 +3778,12 @@ class SaleController extends Controller
             'status' => 'success',
             'data'   => [
                 'pendingDocuments' => $pendingDocuments,
-                'permissions'      => $this->salePermissions(),
+                'permissions'      => $this->purchasePermissions(),
             ],
         ]);
     }
 
-    private function salePermissions(): array
+    private function purchasePermissions(): array
     {
         return [
             'can_create'  => CompanySetting::canAction('C', self::MODULE_NAME),
@@ -3812,7 +3811,8 @@ class SaleController extends Controller
     private function cacheKey(string $suffix): string
     {
         $ver = Cache::get(self::CACHE_VER_KEY, 1);
-        return "api_web_sales_v{$ver}_{$suffix}";
+
+        return "api_web_purchases_v{$ver}_{$suffix}";
     }
 
     private function clearRelatedCaches(): void
@@ -3836,21 +3836,13 @@ class SaleController extends Controller
         return CompanySetting::canAction('U', 'Persetujuan');
     }
 
-    private function resolveReceivableAccountCode(): ?string
-    {
-        return Account::where('code', 'LIKE', '13%')
-            ->where('is_header', false)
-            ->orderBy('code', 'asc')
-            ->value('code');
-    }
-
     /**
-     * Cocokkan sub-akun detail berdasarkan prefix CoA (16% Persediaan, 50% Pendapatan, 60% HPP)
-     * dan kata kunci komoditas pada nama produk (Gula / Beras / Minyak / Susu).
+     * Cocokkan akun Persediaan (16%: 162 Gula, 165 Beras, 166 Minyak, 167 Susu)
+     * berdasarkan nama produk agar tidak salah masuk ke Piutang Usaha (13%).
      */
-    private function resolveAccountCodeByPrefixAndProduct(string $prefix, ?string $productName = null): ?string
+    private function resolveInventoryAccountCode(?string $productName = null): ?string
     {
-        $accounts = Account::where('code', 'LIKE', $prefix . '%')
+        $accounts = Account::where('code', 'LIKE', '16%')
             ->where('is_header', false)
             ->orderBy('code', 'asc')
             ->get(['code', 'name']);
@@ -3876,6 +3868,58 @@ class SaleController extends Controller
         return $accounts->first()->code;
     }
 
+    /**
+     * Cocokkan akun Hutang Usaha (31%: 311 Gula, 312 Minyak).
+     * Jika jurnal penerimaan (RCV-P) sudah ada, pakai akun Hutang Usaha yang sama agar saldo selalu klop.
+     */
+    private function resolvePayableAccountCode(Purchase $purchase): ?string
+    {
+        $existingJournal = Journal::where('reference_no', 'LIKE', 'RCV-P-%-' . $purchase->id)
+            ->orderByDesc('id')
+            ->first(['id']);
+
+        if ($existingJournal) {
+            $creditedAp = JournalEntry::where('journal_id', $existingJournal->id)
+                ->where('credit', '>', 0)
+                ->where('account_code', 'LIKE', '3%')
+                ->value('account_code');
+
+            if ($creditedAp) {
+                return (string) $creditedAp;
+            }
+        }
+
+        $accounts = Account::where('code', 'LIKE', '31%')
+            ->where('is_header', false)
+            ->orderBy('code', 'asc')
+            ->get(['code', 'name']);
+
+        if ($accounts->isEmpty()) {
+            return Account::where('code', 'LIKE', '3%')
+                ->where('is_header', false)
+                ->orderBy('code', 'asc')
+                ->value('code');
+        }
+
+        $purchase->loadMissing('items.product:sku,name');
+        $combinedNames = mb_strtolower(
+            $purchase->items->map(fn($it) => $it->product->name ?? $it->product_sku)->implode(' ')
+        );
+
+        foreach (['minyak', 'gula'] as $keyword) {
+            if (str_contains($combinedNames, $keyword)) {
+                $matched = $accounts->first(
+                    fn($acc) => str_contains(mb_strtolower($acc->name), $keyword)
+                );
+                if ($matched) {
+                    return $matched->code;
+                }
+            }
+        }
+
+        return $accounts->first()->code;
+    }
+
     private function generateDocNumber(string $type, string $dateString): string
     {
         $date           = Carbon::parse($dateString);
@@ -3890,18 +3934,12 @@ class SaleController extends Controller
         ];
         $suffix = "/{$type}/BMP/{$romanMonths[$month]}/{$year}";
 
-        if ($type === 'SO' || $type === 'QT') {
-            $latestDoc = Sale::where('date', '>=', $startOfMonth)
+        if ($type === 'PO' || $type === 'RFQ') {
+            $latestDoc = Purchase::where('date', '>=', $startOfMonth)
                 ->where('date', '<', $nextMonthStart)
                 ->where('reference_no', 'LIKE', '%' . $suffix)
                 ->orderByDesc('id')
                 ->first(['reference_no']);
-        } elseif ($type === 'SJ') {
-            $latestDoc = SaleDelivery::where('delivery_date', '>=', $startOfMonth)
-                ->where('delivery_date', '<', $nextMonthStart)
-                ->where('sj_number', 'LIKE', '%' . $suffix)
-                ->orderByDesc('id')
-                ->first(['sj_number as reference_no']);
         } else {
             $latestDoc = Journal::where('date', '>=', $startOfMonth)
                 ->where('date', '<', $nextMonthStart)
@@ -3921,89 +3959,24 @@ class SaleController extends Controller
         return str_pad((string) $nextSeq, 3, '0', STR_PAD_LEFT) . $suffix;
     }
 
-    private function syncSaleStatuses(Sale $sale): void
-    {
-        $sale->load('items');
-
-        $totalOrdered   = (int) $sale->items->sum('quantity');
-        $totalDelivered = (int) $sale->items->sum('delivered_qty');
-
-        if ($totalDelivered <= 0) {
-            $deliveryStatus = 'Belum Dikirim';
-        } elseif ($totalDelivered < $totalOrdered) {
-            $deliveryStatus = 'Dikirim Sebagian';
-        } else {
-            $deliveryStatus = 'Terkirim Penuh';
-        }
-
-        $remainingPay = max(0, (float) $sale->total - (float) $sale->paid_amount);
-        if ($remainingPay <= 1 && (float) $sale->total > 0) {
-            $paymentStatus = 'Lunas';
-        } elseif ((float) $sale->paid_amount > 0) {
-            $paymentStatus = 'Dibayar Sebagian';
-        } else {
-            $paymentStatus = 'Belum Dibayar';
-        }
-
-        if ($sale->status !== 'Diretur' && $sale->status !== 'Ditolak') {
-            if ($paymentStatus === 'Lunas' && $deliveryStatus === 'Terkirim Penuh') {
-                $mainStatus = 'Selesai';
-            } elseif ($paymentStatus === 'Lunas') {
-                $mainStatus = 'Tagihan';
-            } elseif ($paymentStatus === 'Dibayar Sebagian') {
-                $mainStatus = 'Dibayar Sebagian';
-            } elseif ($deliveryStatus !== 'Belum Dikirim') {
-                $mainStatus = 'Pengiriman';
-            } else {
-                $mainStatus = 'Pesanan';
-            }
-        } else {
-            $mainStatus = $sale->status;
-        }
-
-        $sale->update([
-            'status'          => $mainStatus,
-            'payment_status'  => $paymentStatus,
-            'delivery_status' => $deliveryStatus,
-        ]);
-    }
-
-    private function formatInvoiceNumber(?string $refNo, int $id): string
-    {
-        $raw = trim((string) ($refNo ?? ''));
-        if ($raw === '') {
-            return "INV #{$id}";
-        }
-
-        if (preg_match('/\/SO(\/|$)/i', $raw)) {
-            return (string) preg_replace('/\/SO(\/|$)/i', '/INV$1', $raw, 1);
-        }
-
-        if (preg_match('/^SO\b/i', $raw)) {
-            return (string) preg_replace('/^SO\b/i', 'INV', $raw, 1);
-        }
-
-        return $raw;
-    }
-
-    // GET /api/web/sales
+    // GET /api/web/purchases
     public function index(Request $request): JsonResponse
     {
-        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat data Penjualan.')) {
+        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat data Pembelian.')) {
             return $denied;
         }
 
         $status = (string) $request->query('status', '');
-        $key    = $this->cacheKey('index_' . ($status !== '' ? md5($status) : 'all'));
+        $key    = $this->cacheKey('index_v2_' . ($status !== '' ? md5($status) : 'all'));
 
         if ($request->boolean('refresh')) {
             Cache::forget($key);
         }
 
         $payload = Cache::remember($key, now()->addSeconds(60), function () use ($status) {
-            $query = Sale::with([
+            $query = Purchase::with([
                 'contact:id,name',
-                'items:id,sale_id,product_sku,quantity,delivered_qty,price,discount,tax_rate,sub_total',
+                'items:id,purchase_id,product_sku,quantity,price,discount,tax_rate,sub_total',
                 'items.product:sku,name,unit',
                 'paymentAccount:code,name',
             ])
@@ -4014,7 +3987,7 @@ class SaleController extends Controller
                 $query->where('status', $status);
             }
 
-            $sales = $query->get([
+            $purchases = $query->get([
                 'id',
                 'date',
                 'due_date',
@@ -4024,13 +3997,11 @@ class SaleController extends Controller
                 'total',
                 'paid_amount',
                 'status',
-                'payment_status',
-                'delivery_status',
                 'notes',
             ]);
 
-            $nextDocNumber = $this->generateDocNumber('SO', Carbon::now()->toDateString());
-            $customers     = Contact::where('type', 'Customer')
+            $nextDocNumber = $this->generateDocNumber('PO', Carbon::now()->toDateString());
+            $suppliers     = Contact::where('type', 'Supplier')
                 ->orderBy('name', 'asc')
                 ->get(['id', 'name']);
 
@@ -4040,22 +4011,22 @@ class SaleController extends Controller
                     'products.sku',
                     'products.name',
                     'products.unit',
-                    'products.sell_price',
+                    'products.buy_price',
                     DB::raw('COALESCE(SUM(product_stocks.quantity), 0) as total_stock')
                 )
-                ->groupBy('products.sku', 'products.name', 'products.unit', 'products.sell_price')
+                ->groupBy('products.sku', 'products.name', 'products.unit', 'products.buy_price')
                 ->orderBy('products.name', 'asc')
                 ->get();
 
             return [
-                'sales'         => $sales,
+                'purchases'     => $purchases,
                 'nextDocNumber' => $nextDocNumber,
-                'customers'     => $customers,
+                'suppliers'     => $suppliers,
                 'products'      => $products,
             ];
         });
 
-        $payload['permissions'] = $this->salePermissions();
+        $payload['permissions'] = $this->purchasePermissions();
 
         return response()->json([
             'status' => 'success',
@@ -4063,32 +4034,31 @@ class SaleController extends Controller
         ]);
     }
 
-    // GET /api/web/sales/{id}
+    // GET /api/web/purchases/{id}
     public function show(int $id): JsonResponse
     {
-        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat detail Penjualan.')) {
+        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat detail Pembelian.')) {
             return $denied;
         }
 
-        $sale = Sale::with([
-            'contact:id,name,phone,address',
-            'items:id,sale_id,product_sku,quantity,delivered_qty,price,discount,tax_rate,sub_total',
+        $purchase = Purchase::with([
+            'contact:id,name,phone',
+            'items:id,purchase_id,product_sku,quantity,price,discount,tax_rate,sub_total',
             'items.product:sku,name,unit',
-            'payments:id,sale_id,date,payment_type,payment_account_code,amount,reference_no,notes',
+            'payments:id,purchase_id,date,payment_type,payment_account_code,amount,reference_no,notes',
             'payments.paymentAccount:code,name',
-            'deliveryItems.delivery:id,sj_number,delivery_date,driver_info,status',
         ])->findOrFail($id);
 
         return response()->json([
             'status' => 'success',
-            'data'   => $sale,
+            'data'   => $purchase,
         ]);
     }
 
-    // POST /api/web/sales
+    // POST /api/web/purchases
     public function store(Request $request): JsonResponse
     {
-        if ($denied = $this->denyUnless('C', 'Akses ditolak: Anda tidak memiliki izin membuat dokumen Penjualan.')) {
+        if ($denied = $this->denyUnless('C', 'Akses ditolak: Anda tidak memiliki izin membuat dokumen Pembelian.')) {
             return $denied;
         }
 
@@ -4097,7 +4067,7 @@ class SaleController extends Controller
             'due_date'            => 'nullable|date',
             'contact_id'          => 'required|exists:contacts,id',
             'notes'               => 'nullable|string',
-            'action'              => 'nullable|in:so,quotation',
+            'action'              => 'nullable|in:po,quotation',
             'items'               => 'required|array|min:1',
             'items.*.product_sku' => 'required|exists:products,sku',
             'items.*.quantity'    => 'required|integer|min:1',
@@ -4108,55 +4078,22 @@ class SaleController extends Controller
 
         DB::beginTransaction();
         try {
-            $action = $validated['action'] ?? 'so';
-
-            if ($action === 'so') {
-                $requestedBySku = [];
-                foreach ($validated['items'] as $item) {
-                    $sku = $item['product_sku'];
-                    $requestedBySku[$sku] = ($requestedBySku[$sku] ?? 0) + (int) $item['quantity'];
-                }
-
-                foreach ($requestedBySku as $sku => $reqQty) {
-                    $product        = Product::where('sku', $sku)->lockForUpdate()->first();
-                    $availableStock = (int) ProductStock::where('product_sku', $sku)->sum('quantity');
-                    $prodName       = $product ? $product->name : $sku;
-
-                    if ($availableStock <= 0) {
-                        DB::rollBack();
-                        return response()->json([
-                            'status'  => 'error',
-                            'message' => "Gagal membuat SO: Stok produk {$prodName} ({$sku}) sedang kosong (0)!",
-                        ], 422);
-                    }
-
-                    if ($reqQty > $availableStock) {
-                        DB::rollBack();
-                        return response()->json([
-                            'status'  => 'error',
-                            'message' => "Gagal membuat SO: Stok produk {$prodName} ({$sku}) tidak mencukupi (Tersedia: {$availableStock}, Diminta: {$reqQty}).",
-                        ], 422);
-                    }
-                }
-            }
-
-            $prefix = ($action === 'quotation') ? 'QT' : 'SO';
+            $action = $validated['action'] ?? 'po';
+            $prefix = ($action === 'quotation') ? 'RFQ' : 'PO';
             $status = ($action === 'quotation') ? 'Penawaran' : 'Menunggu Persetujuan';
             $refNo  = $this->generateDocNumber($prefix, $validated['date']);
 
-            $sale = Sale::create([
-                'date'            => $validated['date'],
-                'due_date'        => $validated['due_date'] ?? $validated['date'],
-                'reference_no'    => $refNo,
-                'contact_id'      => $validated['contact_id'],
-                'status'          => $status,
-                'payment_status'  => 'Belum Dibayar',
-                'delivery_status' => 'Belum Dikirim',
-                'notes'           => $validated['notes'] ?? '',
-                'total'           => 0,
-                'paid_amount'     => 0,
-                'total_tax'       => 0,
-                'total_discount'  => 0,
+            $purchase = Purchase::create([
+                'date'           => $validated['date'],
+                'due_date'       => $validated['due_date'] ?? $validated['date'],
+                'reference_no'   => $refNo,
+                'contact_id'     => $validated['contact_id'],
+                'status'         => $status,
+                'notes'          => $validated['notes'] ?? '',
+                'total'          => 0,
+                'paid_amount'    => 0,
+                'total_tax'      => 0,
+                'total_discount' => 0,
             ]);
 
             $grandTotal    = 0;
@@ -4176,37 +4113,34 @@ class SaleController extends Controller
                 $grandTotal    += $subTotal;
 
                 $rowsToInsert[] = [
-                    'sale_id'       => $sale->id,
-                    'product_sku'   => $item['product_sku'],
-                    'quantity'      => $item['quantity'],
-                    'delivered_qty' => 0,
-                    'price'         => $item['price'],
-                    'discount'      => $discount,
-                    'tax_rate'      => $item['tax_rate'],
-                    'tax_amount'    => $taxAmount,
-                    'sub_total'     => $subTotal,
+                    'purchase_id' => $purchase->id,
+                    'product_sku' => $item['product_sku'],
+                    'quantity'    => $item['quantity'],
+                    'price'       => $item['price'],
+                    'discount'    => $discount,
+                    'tax_rate'    => $item['tax_rate'],
+                    'tax_amount'  => $taxAmount,
+                    'sub_total'   => $subTotal,
                 ];
-
-                Product::where('sku', $item['product_sku'])->update(['sell_price' => $item['price']]);
             }
 
-            SaleItem::insert($rowsToInsert);
+            PurchaseItem::insert($rowsToInsert);
 
-            $sale->update([
+            $purchase->update([
                 'total'          => $grandTotal,
                 'total_tax'      => $grandTax,
                 'total_discount' => $grandDiscount,
             ]);
 
-            $msg = ($action === 'quotation') ? 'Draf Penawaran (Quotation)' : 'Pesanan Penjualan (SO)';
+            $msg = ($action === 'quotation') ? 'Draf Permintaan (RFQ)' : 'Pesanan Pembelian (PO)';
 
             AuditLog::record(
                 'TAMBAH',
-                'Penjualan',
+                'Pembelian',
                 "Membuat {$msg} baru: {$refNo} (Total: Rp " . number_format($grandTotal, 0, ',', '.') . ')',
-                'sales',
+                'purchases',
                 null,
-                $sale->toArray()
+                $purchase->toArray()
             );
 
             DB::commit();
@@ -4215,438 +4149,122 @@ class SaleController extends Controller
             return response()->json([
                 'status'  => 'success',
                 'message' => "Dokumen {$msg} berhasil dibuat dengan nomor: {$refNo}",
-                'data'    => $sale->load(['contact:id,name', 'items.product:sku,name,unit']),
+                'data'    => $purchase->load(['contact:id,name', 'items.product:sku,name,unit']),
             ], 201);
         } catch (\Exception $e) {
             DB::rollBack();
+
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Gagal menyimpan dokumen: ' . $e->getMessage(),
+                'message' => 'Gagal menyimpan dokumen pembelian: ' . $e->getMessage(),
             ], 500);
         }
     }
 
-    /**
-     * POST /api/web/sales/deliveries
-     * Membuat 1 Surat Jalan (SJ) untuk 1 Pelanggan yang menampung 1 atau beberapa Invoice
-     * dengan kuantitas parsial per item (FIFO lintas gudang).
-     */
-    public function deliver(Request $request): JsonResponse
+    // POST /api/web/purchases/{id}/receive
+    public function receive(Request $request, int $id): JsonResponse
     {
-        if ($denied = $this->denyUnless('C', 'Akses ditolak: Anda tidak memiliki izin membuat Surat Jalan Penjualan.')) {
-            return $denied;
-        }
-
-        $validated = $request->validate([
-            'contact_id'           => 'required|exists:contacts,id',
-            'delivery_date'        => 'nullable|date',
-            'driver_info'          => 'nullable|string|max:150',
-            'notes'                => 'nullable|string|max:500',
-            'items'                => 'required|array|min:1',
-            'items.*.sale_id'      => 'required|exists:sales,id',
-            'items.*.sale_item_id' => 'required|exists:sale_items,id',
-            'items.*.quantity'     => 'required|integer|min:1',
-        ]);
-
-        DB::beginTransaction();
-        try {
-            $contactId    = (int) $validated['contact_id'];
-            $deliveryDate = $validated['delivery_date'] ?? Carbon::now()->toDateString();
-            $sjNumber     = $this->generateDocNumber('SJ', $deliveryDate);
-
-            $arAccCode       = $this->resolveReceivableAccountCode();
-            $defaultRevCode  = $this->resolveAccountCodeByPrefixAndProduct('50')
-                ?? $this->resolveAccountCodeByPrefixAndProduct('5');
-            $defaultCogsCode = $this->resolveAccountCodeByPrefixAndProduct('60');
-            $defaultInvCode  = $this->resolveAccountCodeByPrefixAndProduct('16');
-
-            if (!$arAccCode || !$defaultRevCode || !$defaultCogsCode || !$defaultInvCode) {
-                DB::rollBack();
-                return response()->json([
-                    'status'  => 'error',
-                    'message' => 'Konfigurasi Akun (Piutang Usaha 13%, Persediaan 16%, Pendapatan 50%, HPP 60%) belum lengkap di CoA!',
-                ], 422);
-            }
-
-            $delivery = SaleDelivery::create([
-                'sj_number'     => $sjNumber,
-                'contact_id'    => $contactId,
-                'delivery_date' => $deliveryDate,
-                'driver_info'   => $validated['driver_info'] ?? null,
-                'notes'         => $validated['notes'] ?? null,
-                'status'        => 'Terkirim',
-                'created_by'    => $request->user()?->id,
-            ]);
-
-            $totalDeliveredRevenue = 0;
-            $totalDeliveredHpp     = 0;
-            $revByAccount          = [];
-            $hppByAccount          = [];
-            $invByAccount          = [];
-            $touchedSaleIds        = [];
-            $logsBySale            = [];
-
-            foreach ($validated['items'] as $reqItem) {
-                $saleId     = (int) $reqItem['sale_id'];
-                $saleItemId = (int) $reqItem['sale_item_id'];
-                $sendQty    = (int) $reqItem['quantity'];
-
-                $sale = Sale::lockForUpdate()->findOrFail($saleId);
-
-                if ((int) $sale->contact_id !== $contactId) {
-                    DB::rollBack();
-                    return response()->json([
-                        'status'  => 'error',
-                        'message' => '1 Surat Jalan hanya dapat menampung Invoice dari 1 Pelanggan yang sama.',
-                    ], 422);
-                }
-
-                if (in_array($sale->status, ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'], true)) {
-                    DB::rollBack();
-                    return response()->json([
-                        'status'  => 'error',
-                        'message' => 'Dokumen ' . ($sale->reference_no ?: "SO #{$sale->id}") . ' tidak valid untuk dikirim.',
-                    ], 422);
-                }
-
-                $saleItem = SaleItem::where('id', $saleItemId)
-                    ->where('sale_id', $saleId)
-                    ->lockForUpdate()
-                    ->firstOrFail();
-
-                $remainingQty = max(0, (int) $saleItem->quantity - (int) $saleItem->delivered_qty);
-                if ($sendQty > $remainingQty) {
-                    DB::rollBack();
-                    return response()->json([
-                        'status'  => 'error',
-                        'message' => "Kuantitas kirim ({$sendQty}) melebihi sisa item ({$remainingQty}) pada " . ($sale->reference_no ?: "SO #{$sale->id}"),
-                    ], 422);
-                }
-
-                $product = Product::withTrashed()
-                    ->where('sku', $saleItem->product_sku)
-                    ->lockForUpdate()
-                    ->first();
-
-                if (!$product) {
-                    DB::rollBack();
-                    return response()->json([
-                        'status'  => 'error',
-                        'message' => "Master produk {$saleItem->product_sku} tidak ditemukan.",
-                    ], 422);
-                }
-
-                $availableStocks = ProductStock::with('warehouse:id,name')
-                    ->where('product_sku', $saleItem->product_sku)
-                    ->where('quantity', '>', 0)
-                    ->orderBy('id', 'asc')
-                    ->lockForUpdate()
-                    ->get();
-
-                if ($availableStocks->sum('quantity') < $sendQty) {
-                    DB::rollBack();
-                    return response()->json([
-                        'status'  => 'error',
-                        'message' => 'Stok gabungan seluruh gudang tidak mencukupi untuk produk: ' . ($product->name ?? $saleItem->product_sku),
-                    ], 422);
-                }
-
-                $needed     = $sendQty;
-                $takenNotes = [];
-                foreach ($availableStocks as $stock) {
-                    if ($needed <= 0) {
-                        break;
-                    }
-                    $take             = min($stock->quantity, $needed);
-                    $stock->quantity -= $take;
-                    $stock->save();
-                    $needed -= $take;
-
-                    $whName       = $stock->warehouse ? $stock->warehouse->name : 'Gudang Utama';
-                    $takenNotes[] = "{$take} unit dari {$whName}";
-                }
-
-                $whLog     = "{$product->name} (" . implode(', ', $takenNotes) . ')';
-                $unitHpp   = (float) ($product->hpp ?? 0);
-                $itemHpp   = $sendQty * $unitHpp;
-                $prevQty   = (int) $saleItem->delivered_qty;
-                $newDeliv  = $prevQty + $sendQty;
-                $itemTotal = (float) $saleItem->sub_total;
-                $prevRev   = $saleItem->quantity > 0 ? round(($prevQty / $saleItem->quantity) * $itemTotal, 2) : 0;
-                $itemRev   = ($newDeliv >= $saleItem->quantity)
-                    ? max(0, $itemTotal - $prevRev)
-                    : round(($sendQty / $saleItem->quantity) * $itemTotal, 2);
-
-                $totalDeliveredHpp     += $itemHpp;
-                $totalDeliveredRevenue += $itemRev;
-
-                $itemRevCode  = $this->resolveAccountCodeByPrefixAndProduct('50', $product->name) ?? $defaultRevCode;
-                $itemCogsCode = $this->resolveAccountCodeByPrefixAndProduct('60', $product->name) ?? $defaultCogsCode;
-                $itemInvCode  = $this->resolveAccountCodeByPrefixAndProduct('16', $product->name) ?? $defaultInvCode;
-
-                if ($itemRev > 0) {
-                    $revByAccount[$itemRevCode] = ($revByAccount[$itemRevCode] ?? 0) + $itemRev;
-                }
-                if ($itemHpp > 0) {
-                    $hppByAccount[$itemCogsCode] = ($hppByAccount[$itemCogsCode] ?? 0) + $itemHpp;
-                    $invByAccount[$itemInvCode]  = ($invByAccount[$itemInvCode] ?? 0) + $itemHpp;
-                }
-
-                SaleDeliveryItem::create([
-                    'sale_delivery_id' => $delivery->id,
-                    'sale_id'          => $saleId,
-                    'sale_item_id'     => $saleItemId,
-                    'product_sku'      => $saleItem->product_sku,
-                    'quantity'         => $sendQty,
-                    'hpp_unit'         => $unitHpp,
-                    'warehouse_log'    => $whLog,
-                ]);
-
-                $saleItem->update(['delivered_qty' => $newDeliv]);
-
-                $touchedSaleIds[$saleId] = true;
-                $logsBySale[$saleId][]   = $whLog;
-            }
-
-            $invoiceRefs = [];
-            foreach (array_keys($touchedSaleIds) as $sId) {
-                $saleToSync = Sale::lockForUpdate()->findOrFail($sId);
-                $saleToSync->update([
-                    'notes' => trim($saleToSync->notes . "\n[No. SJ: {$sjNumber}] [AUTO-FIFO] " . implode(' | ', $logsBySale[$sId])),
-                ]);
-                $this->syncSaleStatuses($saleToSync);
-                $invoiceRefs[] = $saleToSync->reference_no ?: "SO #{$saleToSync->id}";
-            }
-
-            $invSummary = implode(', ', $invoiceRefs);
-
-            $entries = [];
-            if ($totalDeliveredRevenue > 0) {
-                $j1 = Journal::create([
-                    'date'         => $deliveryDate,
-                    'description'  => "Pengiriman Surat Jalan {$sjNumber} ({$invSummary})",
-                    'reference_no' => $sjNumber,
-                ]);
-                $entries[] = ['journal_id' => $j1->id, 'account_code' => $arAccCode, 'debit' => $totalDeliveredRevenue, 'credit' => 0];
-                foreach ($revByAccount as $accCode => $amt) {
-                    $entries[] = ['journal_id' => $j1->id, 'account_code' => $accCode, 'debit' => 0, 'credit' => $amt];
-                }
-            }
-
-            if ($totalDeliveredHpp > 0) {
-                $j2 = Journal::create([
-                    'date'         => $deliveryDate,
-                    'description'  => "HPP Pengiriman Surat Jalan {$sjNumber} ({$invSummary})",
-                    'reference_no' => $sjNumber,
-                ]);
-                foreach ($hppByAccount as $accCode => $amt) {
-                    $entries[] = ['journal_id' => $j2->id, 'account_code' => $accCode, 'debit' => $amt, 'credit' => 0];
-                }
-                foreach ($invByAccount as $accCode => $amt) {
-                    $entries[] = ['journal_id' => $j2->id, 'account_code' => $accCode, 'debit' => 0, 'credit' => $amt];
-                }
-            }
-
-            if (!empty($entries)) {
-                JournalEntry::insert($entries);
-            }
-
-            AuditLog::record(
-                'KIRIM',
-                'Penjualan',
-                "Membuat Surat Jalan {$sjNumber} untuk {$invSummary}",
-                'sale_deliveries',
-                null,
-                $delivery->load('items')->toArray()
-            );
-
-            DB::commit();
-            $this->clearRelatedCaches();
-
-            return response()->json([
-                'status'  => 'success',
-                'message' => "Surat Jalan {$sjNumber} berhasil dibuat untuk {$invSummary}!",
-                'data'    => $delivery->load(['contact:id,name,address,phone', 'items.product:sku,name,unit', 'items.sale:id,reference_no']),
-            ], 201);
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Gagal memproses Surat Jalan: ' . $e->getMessage(),
-            ], 500);
-        }
-    }
-
-    // Legacy single-SO endpoint (jika masih dipanggil dari klien lama)
-    public function deliverSingleLegacy(int $id): JsonResponse
-    {
-        if ($denied = $this->denyUnless('C', 'Akses ditolak: Anda tidak memiliki izin membuat Surat Jalan Penjualan.')) {
-            return $denied;
-        }
-
-        $sale         = Sale::with('items')->findOrFail($id);
-        $itemsPayload = $sale->items
-            ->map(fn($it) => [
-                'sale_id'      => $sale->id,
-                'sale_item_id' => $it->id,
-                'quantity'     => max(0, (int) $it->quantity - (int) $it->delivered_qty),
-            ])
-            ->filter(fn($r) => $r['quantity'] > 0)
-            ->values()
-            ->all();
-
-        $subReq = new Request([
-            'contact_id' => $sale->contact_id,
-            'items'      => $itemsPayload,
-        ]);
-        $subReq->setUserResolver(fn() => request()->user());
-
-        return $this->deliver($subReq);
-    }
-
-    /**
-     * POST /api/web/sales/deliveries/{id}/return
-     * Retur per dokumen Surat Jalan (mengembalikan stok ke gudang & mengurangi delivered_qty pada Invoice terkait)
-     */
-    public function returnDelivery(Request $request, int $id): JsonResponse
-    {
-        if ($denied = $this->denyUnless('U', 'Akses ditolak: Anda tidak memiliki izin memproses retur Surat Jalan Penjualan.')) {
+        if ($denied = $this->denyUnless(['C', 'U'], 'Akses ditolak: Anda tidak memiliki izin memproses penerimaan barang Pembelian.')) {
             return $denied;
         }
 
         $validated = $request->validate([
             'warehouse_id' => 'required|exists:warehouses,id',
-            'reason'       => 'required|string|max:255',
         ]);
 
         DB::beginTransaction();
         try {
-            $delivery = SaleDelivery::with(['items.saleItem', 'items.sale'])->lockForUpdate()->findOrFail($id);
+            $purchase  = Purchase::with('items')->lockForUpdate()->findOrFail($id);
+            $warehouse = Warehouse::findOrFail($validated['warehouse_id']);
 
-            if ($delivery->status === 'Diretur') {
+            if ($purchase->status !== 'Pesanan') {
                 DB::rollBack();
-                return response()->json(['status' => 'error', 'message' => 'Surat Jalan ini sudah pernah diretur.'], 422);
+
+                return response()->json(['status' => 'error', 'message' => 'Pesanan ini sudah diproses atau dibatalkan.'], 422);
             }
 
-            $arAccCode       = $this->resolveReceivableAccountCode();
-            $defaultRevCode  = $this->resolveAccountCodeByPrefixAndProduct('50')
-                ?? $this->resolveAccountCodeByPrefixAndProduct('5');
-            $defaultCogsCode = $this->resolveAccountCodeByPrefixAndProduct('60');
-            $defaultInvCode  = $this->resolveAccountCodeByPrefixAndProduct('16');
+            $defaultInvCode = $this->resolveInventoryAccountCode();
+            $payableCode    = $this->resolvePayableAccountCode($purchase);
 
-            if (!$arAccCode || !$defaultRevCode || !$defaultCogsCode || !$defaultInvCode) {
+            if (!$defaultInvCode || !$payableCode) {
                 DB::rollBack();
+
                 return response()->json([
                     'status'  => 'error',
-                    'message' => 'Konfigurasi Akun (Piutang Usaha 13%, Persediaan 16%, Pendapatan 50%, HPP 60%) belum lengkap di CoA!',
+                    'message' => 'Akun Persediaan (16%) atau Akun Hutang Usaha (31%) belum ditemukan di CoA!',
                 ], 422);
             }
 
-            $oldData        = $delivery->toArray();
-            $totalRevReturn = 0;
-            $totalHppReturn = 0;
-            $revByAccount   = [];
-            $hppByAccount   = [];
-            $invByAccount   = [];
-            $touchedSaleIds = [];
+            $invByAccount = [];
 
-            foreach ($delivery->items as $dItem) {
-                $stock = ProductStock::firstOrCreate(
-                    ['warehouse_id' => $validated['warehouse_id'], 'product_sku' => $dItem->product_sku],
+            foreach ($purchase->items as $item) {
+                $product     = Product::where('sku', $item->product_sku)->lockForUpdate()->first();
+                $globalStock = ProductStock::where('product_sku', $item->product_sku)->sum('quantity');
+
+                $bruto            = $item->quantity * $item->price;
+                $netIncomingValue = max(0, $bruto - (float) ($item->discount ?? 0));
+                $netUnitPrice     = $item->quantity > 0 ? ($netIncomingValue / $item->quantity) : $item->price;
+
+                if ($product) {
+                    $oldTotalValue = $globalStock * (float) $product->hpp;
+                    $newTotalStock = $globalStock + $item->quantity;
+                    $newHPP        = $newTotalStock > 0 ? ($oldTotalValue + $netIncomingValue) / $newTotalStock : 0;
+
+                    $product->update([
+                        'hpp'       => $newHPP,
+                        'buy_price' => $netUnitPrice,
+                    ]);
+                }
+
+                $stockRecord = ProductStock::firstOrCreate(
+                    ['warehouse_id' => $warehouse->id, 'product_sku' => $item->product_sku],
                     ['quantity' => 0]
                 );
-                $stock->quantity += $dItem->quantity;
-                $stock->save();
+                $stockRecord->quantity += $item->quantity;
+                $stockRecord->save();
 
-                $productName     = Product::withTrashed()->where('sku', $dItem->product_sku)->value('name');
-                $itemHpp         = $dItem->quantity * (float) $dItem->hpp_unit;
-                $totalHppReturn += $itemHpp;
-
-                if ($itemHpp > 0) {
-                    $itemCogsCode = $this->resolveAccountCodeByPrefixAndProduct('60', $productName) ?? $defaultCogsCode;
-                    $itemInvCode  = $this->resolveAccountCodeByPrefixAndProduct('16', $productName) ?? $defaultInvCode;
-                    $hppByAccount[$itemCogsCode] = ($hppByAccount[$itemCogsCode] ?? 0) + $itemHpp;
-                    $invByAccount[$itemInvCode]  = ($invByAccount[$itemInvCode] ?? 0) + $itemHpp;
-                }
-
-                if ($dItem->saleItem) {
-                    $sItem       = SaleItem::lockForUpdate()->find($dItem->sale_item_id);
-                    $propRevenue = $sItem && $sItem->quantity > 0
-                        ? round(($dItem->quantity / $sItem->quantity) * (float) $sItem->sub_total, 2)
-                        : 0;
-                    $totalRevReturn += $propRevenue;
-
-                    if ($propRevenue > 0) {
-                        $itemRevCode = $this->resolveAccountCodeByPrefixAndProduct('50', $productName) ?? $defaultRevCode;
-                        $revByAccount[$itemRevCode] = ($revByAccount[$itemRevCode] ?? 0) + $propRevenue;
-                    }
-
-                    if ($sItem) {
-                        $sItem->update([
-                            'delivered_qty' => max(0, (int) $sItem->delivered_qty - (int) $dItem->quantity),
-                        ]);
-                    }
-                }
-
-                $touchedSaleIds[$dItem->sale_id] = true;
+                $itemInvCode = $this->resolveInventoryAccountCode($product?->name) ?? $defaultInvCode;
+                $invByAccount[$itemInvCode] = ($invByAccount[$itemInvCode] ?? 0) + (float) $item->sub_total;
             }
 
-            $now     = Carbon::now();
-            $retCode = $this->generateDocNumber('RET', $now->toDateString());
-            $entries = [];
-
-            if ($totalRevReturn > 0) {
-                $j1 = Journal::create([
-                    'date'         => $now,
-                    'description'  => "Retur Surat Jalan {$delivery->sj_number} - {$validated['reason']}",
-                    'reference_no' => $retCode,
-                ]);
-                foreach ($revByAccount as $accCode => $amt) {
-                    $entries[] = ['journal_id' => $j1->id, 'account_code' => $accCode, 'debit' => $amt, 'credit' => 0];
-                }
-                $entries[] = ['journal_id' => $j1->id, 'account_code' => $arAccCode, 'debit' => 0, 'credit' => $totalRevReturn];
+            // Pastikan total debit persediaan persis sama dengan $purchase->total
+            $sumInv = array_sum($invByAccount);
+            if (empty($invByAccount)) {
+                $invByAccount[$defaultInvCode] = (float) $purchase->total;
+            } elseif (abs($sumInv - (float) $purchase->total) > 0.001) {
+                $lastInvKey = array_key_last($invByAccount);
+                $invByAccount[$lastInvKey] += ((float) $purchase->total - $sumInv);
             }
 
-            if ($totalHppReturn > 0) {
-                $j2 = Journal::create([
-                    'date'         => $now,
-                    'description'  => "Pembalikan HPP Retur {$delivery->sj_number}",
-                    'reference_no' => $retCode,
-                ]);
-                foreach ($invByAccount as $accCode => $amt) {
-                    $entries[] = ['journal_id' => $j2->id, 'account_code' => $accCode, 'debit' => $amt, 'credit' => 0];
-                }
-                foreach ($hppByAccount as $accCode => $amt) {
-                    $entries[] = ['journal_id' => $j2->id, 'account_code' => $accCode, 'debit' => 0, 'credit' => $amt];
-                }
-            }
-
-            if (!empty($entries)) {
-                JournalEntry::insert($entries);
-            }
-
-            $delivery->update([
-                'status' => 'Diretur',
-                'notes'  => trim(($delivery->notes ?? '') . "\n[RETUR] {$validated['reason']} (No. Retur: {$retCode})"),
+            $purchase->update([
+                'status' => 'Pengiriman',
+                'notes'  => trim($purchase->notes . "\n[Masuk Gudang] Diterima dan disimpan di: " . $warehouse->name),
             ]);
 
-            foreach (array_keys($touchedSaleIds) as $sId) {
-                $saleToSync = Sale::lockForUpdate()->find($sId);
-                if ($saleToSync) {
-                    $saleToSync->update([
-                        'notes' => trim($saleToSync->notes . "\n[RETUR SJ {$delivery->sj_number}] {$validated['reason']} ({$retCode})"),
-                    ]);
-                    $this->syncSaleStatuses($saleToSync);
+            $journalCode = 'RCV-P-' . Carbon::now()->format('Ymd') . '-' . $purchase->id;
+            $journal     = Journal::create([
+                'date'         => Carbon::now(),
+                'description'  => "Penerimaan Barang PO #{$purchase->id} (Gudang: {$warehouse->name})",
+                'reference_no' => $journalCode,
+            ]);
+
+            $entries = [];
+            foreach ($invByAccount as $accCode => $amt) {
+                if ($amt > 0) {
+                    $entries[] = ['journal_id' => $journal->id, 'account_code' => $accCode, 'debit' => $amt, 'credit' => 0];
                 }
             }
+            $entries[] = ['journal_id' => $journal->id, 'account_code' => $payableCode, 'debit' => 0, 'credit' => (float) $purchase->total];
+
+            JournalEntry::insert($entries);
 
             AuditLog::record(
-                'MENGEMBALIKAN',
-                'Penjualan',
-                "Memproses Retur Surat Jalan {$delivery->sj_number} (No. Retur: {$retCode}) - {$validated['reason']}",
-                'sale_deliveries',
-                $oldData,
-                $delivery->toArray()
+                'TERIMA',
+                'Pembelian',
+                'Menerima barang ' . ($purchase->reference_no ?: "PO #{$purchase->id}") . " ke {$warehouse->name} (Ref: {$journalCode})",
+                'purchases',
+                null,
+                $purchase->toArray()
             );
 
             DB::commit();
@@ -4654,22 +4272,20 @@ class SaleController extends Controller
 
             return response()->json([
                 'status'  => 'success',
-                'message' => "Retur Surat Jalan {$delivery->sj_number} berhasil diproses!",
-                'data'    => $delivery,
+                'message' => "Barang diterima di {$warehouse->name}! Stok, HPP, dan Jurnal Hutang berhasil dicatat.",
+                'data'    => $purchase,
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Gagal memproses retur Surat Jalan: ' . $e->getMessage(),
-            ], 500);
+
+            return response()->json(['status' => 'error', 'message' => 'Gagal memproses penerimaan: ' . $e->getMessage()], 500);
         }
     }
 
-    // POST /api/web/sales/{id}/invoice (DP / Cicilan / Pelunasan Multi-Bank — Invoice Dulu Baru SJ)
-    public function invoice(Request $request, int $id): JsonResponse
+    // POST /api/web/purchases/{id}/bill (DP / Cicilan / Pelunasan Multi-Bank)
+    public function bill(Request $request, int $id): JsonResponse
     {
-        if ($denied = $this->denyUnless(['C', 'U'], 'Akses ditolak: Anda tidak memiliki izin mencatat pembayaran tagihan Penjualan.')) {
+        if ($denied = $this->denyUnless(['C', 'U'], 'Akses ditolak: Anda tidak memiliki izin mencatat pembayaran tagihan Pembelian.')) {
             return $denied;
         }
 
@@ -4683,44 +4299,48 @@ class SaleController extends Controller
 
         DB::beginTransaction();
         try {
-            $sale = Sale::lockForUpdate()->findOrFail($id);
+            $purchase = Purchase::lockForUpdate()->findOrFail($id);
 
-            if (in_array($sale->status, ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'], true)) {
+            if (!in_array($purchase->status, ['Pengiriman', 'Dibayar Sebagian'], true)) {
                 DB::rollBack();
-                return response()->json(['status' => 'error', 'message' => 'Dokumen belum disetujui atau sudah dibatalkan.'], 422);
+
+                return response()->json(['status' => 'error', 'message' => 'Hanya dokumen berstatus Pengiriman atau Dibayar Sebagian yang dapat dibayar.'], 422);
             }
 
-            $remaining = max(0, (float) $sale->total - (float) $sale->paid_amount);
-            if ($remaining <= 0 || $sale->payment_status === 'Lunas') {
+            $remaining = max(0, (float) $purchase->total - (float) $purchase->paid_amount);
+            if ($remaining <= 0) {
                 DB::rollBack();
-                return response()->json(['status' => 'error', 'message' => 'Tagihan ini sudah lunas sepenuhnya.'], 422);
+
+                return response()->json(['status' => 'error', 'message' => 'Tagihan pembelian ini sudah lunas sepenuhnya.'], 422);
             }
 
             $payAmount = isset($validated['amount']) && $validated['amount'] > 0 ? (float) $validated['amount'] : $remaining;
 
             if ($payAmount > ($remaining + 1)) {
                 DB::rollBack();
-                return response()->json(['status' => 'error', 'message' => 'Nominal pembayaran melebihi sisa tagihan.'], 422);
+
+                return response()->json(['status' => 'error', 'message' => 'Nominal pembayaran melebihi sisa hutang.'], 422);
             }
 
-            $bankAcc   = Account::where('code', $validated['payment_account'])->where('is_header', false)->first(['code', 'name']);
-            $arAccCode = $this->resolveReceivableAccountCode();
+            $payableCode = $this->resolvePayableAccountCode($purchase);
+            $bankAccount = Account::where('code', $validated['payment_account'])->where('is_header', false)->first(['code', 'name']);
 
-            if (!$bankAcc || !$arAccCode) {
+            if (!$payableCode || !$bankAccount) {
                 DB::rollBack();
-                return response()->json(['status' => 'error', 'message' => 'Akun Kas/Bank atau Akun Piutang Usaha (13%) tidak ditemukan di CoA.'], 422);
+
+                return response()->json(['status' => 'error', 'message' => 'Akun Hutang Usaha (31%) atau Akun Bank tidak valid.'], 422);
             }
 
-            $oldData     = $sale->toArray();
+            $oldData     = $purchase->toArray();
             $paymentDate = Carbon::parse($validated['due_date']);
-            $journalCode = $this->generateDocNumber('GKP', $validated['due_date']);
+            $journalCode = $this->generateDocNumber('PI', $validated['due_date']);
 
-            $newPaidAmount = min((float) $sale->total, (float) $sale->paid_amount + $payAmount);
-            $isFullyPaid   = ($sale->total - $newPaidAmount) <= 1;
-            $paymentType   = $validated['payment_type'] ?? ($isFullyPaid ? 'Pelunasan' : ($sale->paid_amount == 0 ? 'DP' : 'Cicilan'));
+            $newPaidAmount = min((float) $purchase->total, (float) $purchase->paid_amount + $payAmount);
+            $isFullyPaid   = ($purchase->total - $newPaidAmount) <= 1;
+            $paymentType   = $validated['payment_type'] ?? ($isFullyPaid ? 'Pelunasan' : ($purchase->paid_amount == 0 ? 'DP' : 'Cicilan'));
 
-            SalePayment::create([
-                'sale_id'              => $sale->id,
+            PurchasePayment::create([
+                'purchase_id'          => $purchase->id,
                 'date'                 => $validated['due_date'],
                 'payment_account_code' => $validated['payment_account'],
                 'amount'               => $payAmount,
@@ -4733,111 +4353,97 @@ class SaleController extends Controller
                 ? "Lunas tgl {$paymentDate->format('d/m/Y')}"
                 : "{$paymentType} Rp " . number_format($payAmount, 0, ',', '.') . " tgl {$paymentDate->format('d/m/Y')}";
 
-            $sale->update([
+            $purchase->update([
+                'status'               => $isFullyPaid ? 'Tagihan' : 'Dibayar Sebagian',
                 'paid_amount'          => $newPaidAmount,
-                'due_date'             => $isFullyPaid ? $validated['due_date'] : $sale->due_date,
+                'due_date'             => $isFullyPaid ? $validated['due_date'] : $purchase->due_date,
                 'payment_account_code' => $validated['payment_account'],
-                'notes'                => trim($sale->notes . "\n[{$noteTag} | {$bankAcc->name}] Ref: {$journalCode}"),
+                'notes'                => trim($purchase->notes . "\n[{$noteTag} | {$bankAccount->name}] Ref: {$journalCode}"),
             ]);
 
-            $this->syncSaleStatuses($sale);
-
-            $j1 = Journal::create([
+            $journal = Journal::create([
                 'date'         => $validated['due_date'],
-                'description'  => "{$paymentType} Invoice " . ($sale->reference_no ?: "SO #{$sale->id}") . " ({$bankAcc->name}) - Ref: {$journalCode}",
+                'description'  => "{$paymentType} Hutang PO #{$purchase->id} ({$bankAccount->name}) - Ref: {$journalCode}",
                 'reference_no' => $journalCode,
             ]);
 
             JournalEntry::insert([
-                ['journal_id' => $j1->id, 'account_code' => $bankAcc->code, 'debit' => $payAmount, 'credit' => 0],
-                ['journal_id' => $j1->id, 'account_code' => $arAccCode, 'debit' => 0, 'credit' => $payAmount],
+                ['journal_id' => $journal->id, 'account_code' => $payableCode, 'debit' => $payAmount, 'credit' => 0],
+                ['journal_id' => $journal->id, 'account_code' => $bankAccount->code, 'debit' => 0, 'credit' => $payAmount],
             ]);
 
             AuditLog::record(
                 'BAYAR',
-                'Penjualan',
-                "Mencatat {$paymentType} Rp " . number_format($payAmount, 0, ',', '.') . ' untuk ' . ($sale->reference_no ?: "SO #{$sale->id}") . " via {$bankAcc->name} (Ref: {$journalCode})",
-                'sales',
+                'Pembelian',
+                "Mencatat {$paymentType} Rp " . number_format($payAmount, 0, ',', '.') . ' untuk ' . ($purchase->reference_no ?: "PO #{$purchase->id}") . " via {$bankAccount->name} (Ref: {$journalCode})",
+                'purchases',
                 $oldData,
-                $sale->toArray()
+                $purchase->toArray()
             );
 
             DB::commit();
             $this->clearRelatedCaches();
 
             $statusMsg = $isFullyPaid
-                ? "Tagihan LUNAS untuk tanggal {$paymentDate->format('d/m/Y')}! Ref: {$journalCode}"
-                : "{$paymentType} sebesar Rp " . number_format($payAmount, 0, ',', '.') . " ke {$bankAcc->name} berhasil dicatat!";
+                ? "Tagihan Pembelian LUNAS untuk tanggal {$paymentDate->format('d/m/Y')}! Ref: {$journalCode}"
+                : "{$paymentType} sebesar Rp " . number_format($payAmount, 0, ',', '.') . " dari {$bankAccount->name} berhasil dicatat!";
 
             return response()->json([
                 'status'  => 'success',
                 'message' => $statusMsg,
-                'data'    => $sale->load('payments.paymentAccount:code,name'),
+                'data'    => $purchase->load('payments.paymentAccount:code,name'),
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
-            return response()->json(['status' => 'error', 'message' => 'Gagal memproses pembayaran: ' . $e->getMessage()], 500);
+
+            return response()->json(['status' => 'error', 'message' => 'Gagal memproses pembayaran hutang: ' . $e->getMessage()], 500);
         }
     }
 
-    // GET /api/web/sales/deliveries
+    // GET /api/web/purchases/deliveries
     public function showDeliveries(Request $request): JsonResponse
     {
-        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat Pengiriman Penjualan.')) {
+        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat Penerimaan Pembelian.')) {
             return $denied;
         }
 
-        $key = $this->cacheKey('deliveries_v2');
+        $key = $this->cacheKey('deliveries');
 
         if ($request->boolean('refresh')) {
             Cache::forget($key);
         }
 
         $payload = Cache::remember($key, now()->addSeconds(60), function () {
-            $deliveries = SaleDelivery::with([
-                'contact:id,name,address,phone',
-                'items:id,sale_delivery_id,sale_id,sale_item_id,product_sku,quantity,warehouse_log',
-                'items.product:sku,name,unit',
-                'items.sale:id,reference_no,date,payment_status',
-            ])
-                ->orderByDesc('delivery_date')
-                ->orderByDesc('id')
-                ->get();
+            $cols = ['id', 'date', 'reference_no', 'contact_id', 'total', 'notes'];
 
-            $eligibleInvoices = Sale::with([
-                'contact:id,name,address,phone',
-                'items:id,sale_id,product_sku,quantity,delivered_qty,price,sub_total',
+            $deliveries = Purchase::with([
+                'contact:id,name',
+                'items:id,purchase_id,product_sku,quantity,price,sub_total',
                 'items.product:sku,name,unit',
             ])
-                ->whereNotIn('status', ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'])
-                ->where('delivery_status', '!=', 'Terkirim Penuh')
-                ->orderBy('date', 'asc')
-                ->orderBy('id', 'asc')
-                ->get([
-                    'id',
-                    'date',
-                    'due_date',
-                    'reference_no',
-                    'contact_id',
-                    'total',
-                    'paid_amount',
-                    'status',
-                    'payment_status',
-                    'delivery_status',
-                ]);
+                ->where('status', 'Pengiriman')
+                ->orderByDesc('date')
+                ->get($cols);
+
+            $pendingOrders = Purchase::with([
+                'contact:id,name',
+                'items:id,purchase_id,product_sku,quantity,price,sub_total',
+                'items.product:sku,name,unit',
+            ])
+                ->where('status', 'Pesanan')
+                ->orderByDesc('date')
+                ->get($cols);
 
             $warehouses = Warehouse::orderBy('name', 'asc')->get(['id', 'code', 'name']);
-            $company    = CompanySetting::orderBy('id', 'asc')->first(['name', 'address', 'phone', 'email']);
 
             return [
-                'deliveries'       => $deliveries,
-                'eligibleInvoices' => $eligibleInvoices,
-                'warehouses'       => $warehouses,
-                'company'          => $company,
+                'deliveries'    => $deliveries,
+                'pendingOrders' => $pendingOrders,
+                'warehouses'    => $warehouses,
             ];
         });
 
-        $payload['permissions'] = $this->salePermissions();
+        $payload['permissions'] = $this->purchasePermissions();
 
         return response()->json([
             'status' => 'success',
@@ -4845,14 +4451,14 @@ class SaleController extends Controller
         ]);
     }
 
-    // GET /api/web/sales/invoices
-    public function showInvoices(Request $request): JsonResponse
+    // GET /api/web/purchases/bills
+    public function showBills(Request $request): JsonResponse
     {
-        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat Tagihan Penjualan.')) {
+        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat Tagihan Pembelian.')) {
             return $denied;
         }
 
-        $key = $this->cacheKey('invoices_v5');
+        $key = $this->cacheKey('bills_v2');
 
         if ($request->boolean('refresh')) {
             Cache::forget($key);
@@ -4861,55 +4467,34 @@ class SaleController extends Controller
         $payload = Cache::remember($key, now()->addSeconds(60), function () {
             $cols = [
                 'id',
-                'date',
                 'reference_no',
                 'contact_id',
                 'due_date',
                 'total',
-                'total_tax',
-                'total_discount',
                 'paid_amount',
                 'status',
-                'payment_status',
-                'delivery_status',
                 'payment_account_code',
                 'notes',
             ];
 
             $relations = [
-                'contact:id,name,phone,address,tax_id_type,tax_id_number',
+                'contact:id,name',
                 'paymentAccount:code,name',
-                'items:id,sale_id,product_sku,quantity,delivered_qty,price,discount,tax_rate,tax_amount,sub_total',
+                'items:id,purchase_id,product_sku,quantity,price,discount,sub_total',
                 'items.product:sku,name,unit',
-                'payments:id,sale_id,date,payment_type,payment_account_code,amount,reference_no,notes',
+                'payments:id,purchase_id,date,payment_type,payment_account_code,amount,reference_no,notes',
                 'payments.paymentAccount:code,name',
-                'deliveryItems:id,sale_id,sale_delivery_id',
-                'deliveryItems.delivery:id,sj_number,delivery_date,status',
             ];
 
-            $appendInvoiceNo = function ($collection) {
-                return $collection->each(function ($sale) {
-                    $sale->invoice_no = $this->formatInvoiceNumber($sale->reference_no, (int) $sale->id);
-                });
-            };
+            $bills = Purchase::with($relations)
+                ->where('status', 'Tagihan')
+                ->orderByDesc('due_date')
+                ->get($cols);
 
-            $invoices = $appendInvoiceNo(
-                Sale::with($relations)
-                    ->whereNotIn('status', ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'])
-                    ->where('payment_status', 'Lunas')
-                    ->orderByDesc('due_date')
-                    ->orderByDesc('id')
-                    ->get($cols)
-            );
-
-            $readyDeliveries = $appendInvoiceNo(
-                Sale::with($relations)
-                    ->whereNotIn('status', ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'])
-                    ->where('payment_status', '!=', 'Lunas')
-                    ->orderBy('due_date', 'asc')
-                    ->orderBy('id', 'asc')
-                    ->get($cols)
-            );
+            $readyDeliveries = Purchase::with($relations)
+                ->whereIn('status', ['Pengiriman', 'Dibayar Sebagian'])
+                ->orderBy('due_date', 'asc')
+                ->get($cols);
 
             $banks = Account::where(function ($query) {
                 $query->where('code', 'LIKE', '10%')->orWhere('code', 'LIKE', '11%');
@@ -4918,18 +4503,14 @@ class SaleController extends Controller
                 ->orderBy('code', 'asc')
                 ->get(['code', 'name']);
 
-            $company = CompanySetting::orderBy('id', 'asc')
-                ->first(['name', 'address', 'phone', 'email']);
-
             return [
-                'invoices'        => $invoices,
+                'bills'           => $bills,
                 'readyDeliveries' => $readyDeliveries,
                 'banks'           => $banks,
-                'company'         => $company,
             ];
         });
 
-        $payload['permissions'] = $this->salePermissions();
+        $payload['permissions'] = $this->purchasePermissions();
 
         return response()->json([
             'status' => 'success',
@@ -4937,10 +4518,10 @@ class SaleController extends Controller
         ]);
     }
 
-    // GET /api/web/sales/overview
+    // GET /api/web/purchases/overview
     public function overview(Request $request): JsonResponse
     {
-        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat Overview Penjualan.')) {
+        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat Overview Pembelian.')) {
             return $denied;
         }
 
@@ -4951,12 +4532,12 @@ class SaleController extends Controller
         }
 
         $payload = Cache::remember($key, now()->addSeconds(60), function () {
-            $sales = Sale::with('contact:id,name')
+            $purchases = Purchase::with('contact:id,name')
                 ->orderByDesc('date')
                 ->orderByDesc('id')
                 ->get(['id', 'date', 'reference_no', 'notes', 'contact_id']);
 
-            $topProducts = SaleItem::select(
+            $topProducts = PurchaseItem::select(
                 'product_sku',
                 DB::raw('SUM(quantity) as total_qty'),
                 DB::raw('SUM(sub_total) as total_revenue')
@@ -4974,13 +4555,13 @@ class SaleController extends Controller
                 $sixMonthsStart = $now->copy()->subMonths(5)->startOfMonth()->toDateString();
                 $nextMonthStart = $now->copy()->addMonth()->startOfMonth()->toDateString();
 
-                $monthlyQtyMap = SaleItem::join('sales', 'sale_items.sale_id', '=', 'sales.id')
-                    ->where('sale_items.product_sku', $topProductSku)
-                    ->where('sales.date', '>=', $sixMonthsStart)
-                    ->where('sales.date', '<', $nextMonthStart)
+                $monthlyQtyMap = PurchaseItem::join('purchases', 'purchase_items.purchase_id', '=', 'purchases.id')
+                    ->where('purchase_items.product_sku', $topProductSku)
+                    ->where('purchases.date', '>=', $sixMonthsStart)
+                    ->where('purchases.date', '<', $nextMonthStart)
                     ->select(
-                        DB::raw("DATE_FORMAT(sales.date, '%Y-%m') as ym"),
-                        DB::raw('COALESCE(SUM(sale_items.quantity), 0) as qty')
+                        DB::raw("DATE_FORMAT(purchases.date, '%Y-%m') as ym"),
+                        DB::raw('COALESCE(SUM(purchase_items.quantity), 0) as qty')
                     )
                     ->groupBy('ym')
                     ->pluck('qty', 'ym');
@@ -4995,11 +4576,14 @@ class SaleController extends Controller
                     ];
                 }
 
-                $n = count($historicalData);
-                $sumX = 0; $sumY = 0; $sumXY = 0; $sumX2 = 0;
+                $n     = count($historicalData);
+                $sumX  = 0;
+                $sumY  = 0;
+                $sumXY = 0;
+                $sumX2 = 0;
                 foreach ($historicalData as $i => $data) {
-                    $x = $i + 1;
-                    $y = $data['qty'];
+                    $x      = $i + 1;
+                    $y      = $data['qty'];
                     $sumX  += $x;
                     $sumY  += $y;
                     $sumXY += ($x * $y);
@@ -5020,13 +4604,13 @@ class SaleController extends Controller
             }
 
             return [
-                'sales'       => $sales,
+                'purchases'   => $purchases,
                 'topProducts' => $topProducts,
                 'predictions' => $predictions,
             ];
         });
 
-        $payload['permissions'] = $this->salePermissions();
+        $payload['permissions'] = $this->purchasePermissions();
 
         return response()->json([
             'status' => 'success',
@@ -5034,66 +4618,11 @@ class SaleController extends Controller
         ]);
     }
 
-    // GET /api/web/sales/efaktur
-    public function exportEfaktur()
-    {
-        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin mengekspor e-Faktur Penjualan.')) {
-            return $denied;
-        }
-
-        $sales = Sale::with([
-            'contact:id,name,address',
-            'items:id,sale_id,product_sku,quantity,price,discount,tax_rate,tax_amount',
-            'items.product:sku,name',
-        ])
-            ->whereNotIn('status', ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'])
-            ->where('total_tax', '>', 0)
-            ->orderByDesc('date')
-            ->get(['id', 'date', 'reference_no', 'contact_id', 'total', 'total_tax']);
-
-        $headers = [
-            'Content-type'        => 'text/csv',
-            'Content-Disposition' => 'attachment; filename=eFaktur_Keluaran_' . Carbon::now()->format('Ymd') . '.csv',
-            'Pragma'              => 'no-cache',
-            'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
-            'Expires'             => '0',
-        ];
-
-        $callback = function () use ($sales) {
-            $file = fopen('php://output', 'w');
-            fputcsv($file, ['FK', 'KD_JENIS_TRANSAKSI', 'FG_PENGGANTI', 'NOMOR_FAKTUR', 'MASA_PAJAK', 'TAHUN_PAJAK', 'TANGGAL_FAKTUR', 'NPWP', 'NAMA', 'ALAMAT_LENGKAP', 'JUMLAH_DPP', 'JUMLAH_PPN', 'JUMLAH_PPNBM', 'ID_KETERANGAN_TAMBAHAN', 'FG_UANG_MUKA', 'UANG_MUKA_DPP', 'UANG_MUKA_PPN', 'UANG_MUKA_PPNBM', 'REFERENSI']);
-            fputcsv($file, ['OF', 'KODE_OBJEK', 'NAMA', 'HARGA_SATUAN', 'JUMLAH_BARANG', 'TOTAL_HARGA', 'DISKON', 'DPP', 'PPN', 'TARIF_PPNBM', 'PPNBM']);
-
-            foreach ($sales as $sale) {
-                $date     = Carbon::parse($sale->date);
-                $dppTotal = $sale->total - $sale->total_tax;
-                fputcsv($file, [
-                    'FK', '01', '0', str_replace('/', '', (string) $sale->reference_no), $date->month, $date->year, $date->format('d/m/Y'),
-                    '00.000.000.0-000.000', $sale->contact->name ?? '-', $sale->contact->address ?? '-',
-                    $dppTotal, $sale->total_tax, 0, '', '0', 0, 0, 0, $sale->reference_no,
-                ]);
-                foreach ($sale->items as $item) {
-                    if ($item->tax_rate > 0) {
-                        $bruto  = $item->quantity * $item->price;
-                        $diskon = (float) ($item->discount ?? 0);
-                        fputcsv($file, [
-                            'OF', $item->product_sku, $item->product->name ?? $item->product_sku,
-                            $item->price, $item->quantity, $bruto, $diskon, $bruto - $diskon, $item->tax_amount, 0, 0,
-                        ]);
-                    }
-                }
-            }
-            fclose($file);
-        };
-
-        return response()->stream($callback, 200, $headers);
-    }
-
-    // POST /api/web/sales/{id}/approve
+    // POST /api/web/purchases/{id}/approve
     public function approve(Request $request, int $id): JsonResponse
     {
-        $sale = Sale::findOrFail($id);
-        $user = $request->user();
+        $purchase = Purchase::findOrFail($id);
+        $user     = $request->user();
 
         if (!$this->canApproveOrReject($user)) {
             return response()->json([
@@ -5102,39 +4631,37 @@ class SaleController extends Controller
             ], 403);
         }
 
-        if ($sale->status !== 'Menunggu Persetujuan') {
+        if ($purchase->status !== 'Menunggu Persetujuan') {
             return response()->json(['status' => 'error', 'message' => 'Dokumen tidak dalam status Menunggu Persetujuan.'], 422);
         }
 
-        $oldData  = $sale->toArray();
+        $oldData  = $purchase->toArray();
         $approver = $user->full_name ?: $user->name;
 
-        $sale->update([
-            'status'          => 'Pesanan',
-            'payment_status'  => 'Belum Dibayar',
-            'delivery_status' => 'Belum Dikirim',
-            'notes'           => trim($sale->notes . "\n[DISETUJUI] Oleh: {$approver} (" . Carbon::now()->format('d/m/Y H:i') . ')'),
+        $purchase->update([
+            'status' => 'Pesanan',
+            'notes'  => trim($purchase->notes . "\n[DISETUJUI] Oleh: {$approver} (" . Carbon::now()->format('d/m/Y H:i') . ')'),
         ]);
 
         AuditLog::record(
             'APPROVE',
-            'Penjualan',
-            'Menyetujui Pesanan Penjualan: ' . ($sale->reference_no ?: "SO #{$sale->id}"),
-            'sales',
+            'Pembelian',
+            'Menyetujui Pesanan Pembelian: ' . ($purchase->reference_no ?: "PO #{$purchase->id}"),
+            'purchases',
             $oldData,
-            $sale->toArray()
+            $purchase->toArray()
         );
 
         $this->clearRelatedCaches();
 
-        return response()->json(['status' => 'success', 'message' => 'Pesanan Penjualan (SO) berhasil DISETUJUI dan siap diproses Invoice / Pengiriman.', 'data' => $sale]);
+        return response()->json(['status' => 'success', 'message' => 'Pesanan Pembelian (PO) berhasil DISETUJUI.', 'data' => $purchase]);
     }
 
-    // POST /api/web/sales/{id}/reject
+    // POST /api/web/purchases/{id}/reject
     public function reject(Request $request, int $id): JsonResponse
     {
-        $sale = Sale::findOrFail($id);
-        $user = $request->user();
+        $purchase = Purchase::findOrFail($id);
+        $user     = $request->user();
 
         if (!$this->canApproveOrReject($user)) {
             return response()->json([
@@ -5143,36 +4670,36 @@ class SaleController extends Controller
             ], 403);
         }
 
-        if ($sale->status !== 'Menunggu Persetujuan') {
+        if ($purchase->status !== 'Menunggu Persetujuan') {
             return response()->json(['status' => 'error', 'message' => 'Hanya dokumen berstatus Menunggu Persetujuan yang dapat ditolak.'], 422);
         }
 
-        $oldData  = $sale->toArray();
+        $oldData  = $purchase->toArray();
         $rejecter = $user->full_name ?: $user->name;
 
-        $sale->update([
+        $purchase->update([
             'status' => 'Ditolak',
-            'notes'  => trim($sale->notes . "\n[DITOLAK] Oleh: {$rejecter} (" . Carbon::now()->format('d/m/Y H:i') . ')'),
+            'notes'  => trim($purchase->notes . "\n[DITOLAK] Oleh: {$rejecter} (" . Carbon::now()->format('d/m/Y H:i') . ')'),
         ]);
 
         AuditLog::record(
             'TOLAK',
-            'Penjualan',
-            'Menolak Pesanan Penjualan: ' . ($sale->reference_no ?: "SO #{$sale->id}"),
-            'sales',
+            'Pembelian',
+            'Menolak Pesanan Pembelian: ' . ($purchase->reference_no ?: "PO #{$purchase->id}"),
+            'purchases',
             $oldData,
-            $sale->toArray()
+            $purchase->toArray()
         );
 
         $this->clearRelatedCaches();
 
-        return response()->json(['status' => 'success', 'message' => 'Pesanan Penjualan (SO) telah DITOLAK secara permanen.', 'data' => $sale]);
+        return response()->json(['status' => 'success', 'message' => 'Pesanan Pembelian (PO) telah DITOLAK secara permanen.', 'data' => $purchase]);
     }
 
-    // POST /api/web/sales/{id}/return (Retur penuh seluruh sisa yang sudah terkirim pada SO)
+    // POST /api/web/purchases/{id}/return
     public function processReturn(Request $request, int $id): JsonResponse
     {
-        if ($denied = $this->denyUnless('U', 'Akses ditolak: Anda tidak memiliki izin memproses retur Penjualan.')) {
+        if ($denied = $this->denyUnless('U', 'Akses ditolak: Anda tidak memiliki izin memproses retur Pembelian.')) {
             return $denied;
         }
 
@@ -5183,75 +4710,54 @@ class SaleController extends Controller
 
         DB::beginTransaction();
         try {
-            $sale = Sale::with('items')->lockForUpdate()->findOrFail($id);
+            $purchase = Purchase::with('items')->lockForUpdate()->findOrFail($id);
 
-            if ($sale->delivery_status === 'Belum Dikirim') {
+            if (!in_array($purchase->status, ['Pengiriman', 'Tagihan', 'Selesai', 'Dibayar Sebagian'], true)) {
                 DB::rollBack();
-                return response()->json(['status' => 'error', 'message' => 'Belum ada barang yang dikirim pada dokumen ini.'], 422);
+
+                return response()->json(['status' => 'error', 'message' => 'Hanya pesanan yang sudah diterima di gudang yang dapat diretur.'], 422);
             }
 
-            $arAccCode       = $this->resolveReceivableAccountCode();
-            $defaultRevCode  = $this->resolveAccountCodeByPrefixAndProduct('50')
-                ?? $this->resolveAccountCodeByPrefixAndProduct('5');
-            $defaultCogsCode = $this->resolveAccountCodeByPrefixAndProduct('60');
-            $defaultInvCode  = $this->resolveAccountCodeByPrefixAndProduct('16');
+            $apCode         = $this->resolvePayableAccountCode($purchase);
+            $defaultInvCode = $this->resolveInventoryAccountCode();
 
-            if (!$arAccCode || !$defaultRevCode || !$defaultCogsCode || !$defaultInvCode) {
+            if (!$apCode || !$defaultInvCode) {
                 DB::rollBack();
+
                 return response()->json([
                     'status'  => 'error',
-                    'message' => 'Konfigurasi Akun (Piutang Usaha 13%, Persediaan 16%, Pendapatan 50%, HPP 60%) belum lengkap di CoA!',
+                    'message' => 'Akun Persediaan (16%) atau Akun Hutang Usaha (31%) belum ditemukan di CoA!',
                 ], 422);
             }
 
-            $oldData      = $sale->toArray();
-            $totalHPP     = 0;
-            $revByAccount = [];
-            $hppByAccount = [];
             $invByAccount = [];
 
-            foreach ($sale->items as $item) {
-                $qtyToReturn = (int) ($item->delivered_qty ?: $item->quantity);
-                if ($qtyToReturn <= 0) {
-                    continue;
-                }
-
-                $product = Product::withTrashed()
-                    ->where('sku', $item->product_sku)
+            foreach ($purchase->items as $item) {
+                $stock = ProductStock::where('warehouse_id', $validated['warehouse_id'])
+                    ->where('product_sku', $item->product_sku)
                     ->lockForUpdate()
                     ->first();
 
-                $stock = ProductStock::firstOrCreate(
-                    ['warehouse_id' => $validated['warehouse_id'], 'product_sku' => $item->product_sku],
-                    ['quantity' => 0]
-                );
-                $stock->quantity += $qtyToReturn;
-                $stock->save();
+                if (!$stock || $stock->quantity < $item->quantity) {
+                    DB::rollBack();
 
-                $prodName  = $product?->name;
-                $itemHpp   = $qtyToReturn * (float) ($product->hpp ?? 0);
-                $totalHPP += $itemHpp;
-
-                $itemRevCode = $this->resolveAccountCodeByPrefixAndProduct('50', $prodName) ?? $defaultRevCode;
-                $revByAccount[$itemRevCode] = ($revByAccount[$itemRevCode] ?? 0) + (float) $item->sub_total;
-
-                if ($itemHpp > 0) {
-                    $itemCogsCode = $this->resolveAccountCodeByPrefixAndProduct('60', $prodName) ?? $defaultCogsCode;
-                    $itemInvCode  = $this->resolveAccountCodeByPrefixAndProduct('16', $prodName) ?? $defaultInvCode;
-                    $hppByAccount[$itemCogsCode] = ($hppByAccount[$itemCogsCode] ?? 0) + $itemHpp;
-                    $invByAccount[$itemInvCode]  = ($invByAccount[$itemInvCode] ?? 0) + $itemHpp;
+                    return response()->json(['status' => 'error', 'message' => 'Stok di gudang pilihan tidak mencukupi untuk diretur.'], 422);
                 }
 
-                $item->update(['delivered_qty' => 0]);
+                $stock->quantity -= $item->quantity;
+                $stock->save();
+
+                $prodName    = Product::withTrashed()->where('sku', $item->product_sku)->value('name');
+                $itemInvCode = $this->resolveInventoryAccountCode($prodName) ?? $defaultInvCode;
+                $invByAccount[$itemInvCode] = ($invByAccount[$itemInvCode] ?? 0) + (float) $item->sub_total;
             }
 
-            // Pastikan total debit pendapatan persis sama dengan $sale->total
-            $sumRev = array_sum($revByAccount);
-            if (empty($revByAccount)) {
-                $revByAccount[$defaultRevCode] = (float) $sale->total;
-            } elseif (abs($sumRev - (float) $sale->total) > 0.001) {
-                $lastRevKey = array_key_last($revByAccount);
-                $revByAccount[$lastRevKey] += ((float) $sale->total - $sumRev);
+            $sumInv = array_sum($invByAccount);
+            if (empty($invByAccount)) {
+                $invByAccount[$defaultInvCode] = (float) $purchase->total;
+            } elseif (abs($sumInv - (float) $purchase->total) > 0.001) {
+                $lastInvKey = array_key_last($invByAccount);
+                $invByAccount[$lastInvKey] += ((float) $purchase->total - $sumInv);
             }
 
             $now     = Carbon::now();
@@ -5259,63 +4765,43 @@ class SaleController extends Controller
 
             $j1 = Journal::create([
                 'date'         => $now,
-                'description'  => "Retur Penjualan (Credit Note) SO #{$sale->id} - {$validated['reason']}",
+                'description'  => "Retur Pembelian (Debit Note) PO #{$purchase->id} - {$validated['reason']}",
                 'reference_no' => $retCode,
             ]);
 
-            $entries = [];
-            foreach ($revByAccount as $accCode => $amt) {
+            $entries = [
+                ['journal_id' => $j1->id, 'account_code' => $apCode, 'debit' => (float) $purchase->total, 'credit' => 0],
+            ];
+            foreach ($invByAccount as $accCode => $amt) {
                 if ($amt > 0) {
-                    $entries[] = ['journal_id' => $j1->id, 'account_code' => $accCode, 'debit' => $amt, 'credit' => 0];
-                }
-            }
-            $entries[] = ['journal_id' => $j1->id, 'account_code' => $arAccCode, 'debit' => 0, 'credit' => (float) $sale->total];
-
-            if ($totalHPP > 0) {
-                $j2 = Journal::create([
-                    'date'         => $now,
-                    'description'  => "Pembalikan HPP Retur SO #{$sale->id}",
-                    'reference_no' => $retCode,
-                ]);
-                foreach ($invByAccount as $accCode => $amt) {
-                    $entries[] = ['journal_id' => $j2->id, 'account_code' => $accCode, 'debit' => $amt, 'credit' => 0];
-                }
-                foreach ($hppByAccount as $accCode => $amt) {
-                    $entries[] = ['journal_id' => $j2->id, 'account_code' => $accCode, 'debit' => 0, 'credit' => $amt];
+                    $entries[] = ['journal_id' => $j1->id, 'account_code' => $accCode, 'debit' => 0, 'credit' => $amt];
                 }
             }
 
             JournalEntry::insert($entries);
 
-            $sale->update([
-                'status'          => 'Diretur',
-                'delivery_status' => 'Belum Dikirim',
-                'notes'           => trim($sale->notes . "\n[RETUR] {$validated['reason']} (No. Dokumen: {$retCode})"),
+            $purchase->update([
+                'status' => 'Diretur',
+                'notes'  => trim($purchase->notes . "\n[RETUR] {$validated['reason']} (Surat Jalan Retur: {$retCode})"),
             ]);
 
-            AuditLog::record(
-                'MENGEMBALIKAN',
-                'Penjualan',
-                'Memproses Retur Penjualan penuh untuk ' . ($sale->reference_no ?: "SO #{$sale->id}") . " (No. Retur: {$retCode}) - {$validated['reason']}",
-                'sales',
-                $oldData,
-                $sale->toArray()
-            );
+            AuditLog::record('MENGEMBALIKAN', 'Pembelian', 'Memproses Retur Pembelian (Debit Note) untuk PO #' . $purchase->id);
 
             DB::commit();
             $this->clearRelatedCaches();
 
-            return response()->json(['status' => 'success', 'message' => 'Retur Penjualan (Credit Note) berhasil diproses!', 'data' => $sale]);
+            return response()->json(['status' => 'success', 'message' => 'Retur Pembelian (Debit Note) berhasil diproses!', 'data' => $purchase]);
         } catch (\Exception $e) {
             DB::rollBack();
+
             return response()->json(['status' => 'error', 'message' => 'Gagal memproses retur: ' . $e->getMessage()], 500);
         }
     }
 
-    // GET /api/web/sales/aging
-    public function receivableAging(Request $request): JsonResponse
+    // GET /api/web/purchases/aging
+    public function payableAging(Request $request): JsonResponse
     {
-        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat Umur Piutang (AR).')) {
+        if ($denied = $this->denyUnless('R', 'Akses ditolak: Anda tidak memiliki izin melihat Umur Hutang (AP).')) {
             return $denied;
         }
 
@@ -5326,13 +4812,12 @@ class SaleController extends Controller
         }
 
         $payload = Cache::remember($key, now()->addSeconds(60), function () {
-            $unpaidSales = Sale::with([
+            $unpaidPurchases = Purchase::with([
                 'contact:id,name,phone',
-                'items:id,sale_id,product_sku,quantity',
+                'items:id,purchase_id,product_sku,quantity',
                 'items.product:sku,name,unit',
             ])
-                ->whereNotIn('status', ['Penawaran', 'Menunggu Persetujuan', 'Ditolak', 'Diretur'])
-                ->where('payment_status', '!=', 'Lunas')
+                ->whereIn('status', ['Pengiriman', 'Dibayar Sebagian'])
                 ->orderBy('due_date', 'asc')
                 ->get(['id', 'reference_no', 'contact_id', 'due_date', 'total', 'paid_amount']);
 
@@ -5346,13 +4831,13 @@ class SaleController extends Controller
             ];
             $details = [];
 
-            foreach ($unpaidSales as $sale) {
-                $remaining = max(0, (float) $sale->total - (float) $sale->paid_amount);
+            foreach ($unpaidPurchases as $purchase) {
+                $remaining = max(0, (float) $purchase->total - (float) $purchase->paid_amount);
                 if ($remaining <= 0) {
                     continue;
                 }
 
-                $dueDate     = Carbon::parse($sale->due_date)->startOfDay();
+                $dueDate     = Carbon::parse($purchase->due_date)->startOfDay();
                 $diff        = $dueDate->diffInDays($now, false);
                 $daysOverdue = 0;
 
@@ -5377,22 +4862,22 @@ class SaleController extends Controller
                 }
 
                 $details[] = [
-                    'id'           => $sale->id,
-                    'reference_no' => $sale->reference_no ?: 'SO #' . $sale->id,
-                    'customer'     => $sale->contact->name ?? '-',
-                    'phone'        => $sale->contact->phone ?? '',
-                    'due_date'     => $sale->due_date,
+                    'id'           => $purchase->id,
+                    'reference_no' => $purchase->reference_no ?: 'PO #' . $purchase->id,
+                    'supplier'     => $purchase->contact->name ?? '-',
+                    'phone'        => $purchase->contact->phone ?? '',
+                    'due_date'     => $purchase->due_date,
                     'total'        => $remaining,
                     'category'     => $category,
                     'days_overdue' => $daysOverdue,
-                    'items'        => $sale->items,
+                    'items'        => $purchase->items,
                 ];
             }
 
             return [
-                'agingData'    => $agingData,
-                'details'      => $details,
-                'totalPiutang' => array_sum($agingData),
+                'agingData'   => $agingData,
+                'details'     => $details,
+                'totalHutang' => array_sum($agingData),
             ];
         });
 
@@ -5402,149 +4887,51 @@ class SaleController extends Controller
         ]);
     }
 
-    // POST /api/web/sales/{id}/convert
-    public function convertToSo(int $id): JsonResponse
+    // POST /api/web/purchases/{id}/convert
+    public function convertToPo(int $id): JsonResponse
     {
-        if ($denied = $this->denyUnless('U', 'Akses ditolak: Anda tidak memiliki izin mengonversi Penawaran ke SO.')) {
+        if ($denied = $this->denyUnless('U', 'Akses ditolak: Anda tidak memiliki izin mengonversi RFQ menjadi PO.')) {
             return $denied;
         }
 
-        DB::beginTransaction();
-        try {
-            $sale = Sale::with('items')->lockForUpdate()->findOrFail($id);
+        $purchase = Purchase::findOrFail($id);
 
-            if ($sale->status !== 'Penawaran') {
-                DB::rollBack();
-                return response()->json(['status' => 'error', 'message' => 'Hanya dokumen draf Penawaran yang dapat diubah ke SO.'], 422);
-            }
-
-            $requestedBySku = [];
-            foreach ($sale->items as $item) {
-                $requestedBySku[$item->product_sku] = ($requestedBySku[$item->product_sku] ?? 0) + (int) $item->quantity;
-            }
-
-            foreach ($requestedBySku as $sku => $reqQty) {
-                $product        = Product::where('sku', $sku)->lockForUpdate()->first();
-                $availableStock = (int) ProductStock::where('product_sku', $sku)->sum('quantity');
-                $prodName       = $product ? $product->name : $sku;
-
-                if ($availableStock <= 0) {
-                    DB::rollBack();
-                    return response()->json([
-                        'status'  => 'error',
-                        'message' => "Gagal konversi ke SO: Stok produk {$prodName} ({$sku}) sedang kosong (0)!",
-                    ], 422);
-                }
-
-                if ($reqQty > $availableStock) {
-                    DB::rollBack();
-                    return response()->json([
-                        'status'  => 'error',
-                        'message' => "Gagal konversi ke SO: Stok produk {$prodName} ({$sku}) tidak mencukupi (Tersedia: {$availableStock}, Diminta: {$reqQty}).",
-                    ], 422);
-                }
-            }
-
-            $oldData = $sale->toArray();
-            $refNo   = $this->generateDocNumber('SO', Carbon::now()->toDateString());
-
-            $sale->update([
-                'status'          => 'Menunggu Persetujuan',
-                'payment_status'  => 'Belum Dibayar',
-                'delivery_status' => 'Belum Dikirim',
-                'reference_no'    => $refNo,
-                'notes'           => trim($sale->notes . "\n[Sistem] Klien Setuju. Diubah dari Draf Penawaran ke SO pada " . Carbon::now()->format('d/m/Y')),
-            ]);
-
-            AuditLog::record(
-                'UBAH',
-                'Penjualan',
-                "Mengonversi Draf Penawaran menjadi SO: {$refNo}",
-                'sales',
-                $oldData,
-                $sale->toArray()
-            );
-
-            DB::commit();
-            $this->clearRelatedCaches();
-
-            return response()->json([
-                'status'  => 'success',
-                'message' => 'Penawaran berhasil diubah menjadi Pesanan Penjualan resmi (Menunggu Persetujuan).',
-                'data'    => $sale,
-            ]);
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'Gagal mengonversi penawaran ke SO: ' . $e->getMessage(),
-            ], 500);
+        if ($purchase->status !== 'Penawaran') {
+            return response()->json(['status' => 'error', 'message' => 'Hanya dokumen draf Penawaran (RFQ) yang dapat diubah ke PO.'], 422);
         }
+
+        $oldData = $purchase->toArray();
+        $refNo   = $this->generateDocNumber('PO', Carbon::now()->toDateString());
+        $purchase->update([
+            'status'       => 'Menunggu Persetujuan',
+            'reference_no' => $refNo,
+            'notes'        => trim($purchase->notes . "\n[Sistem] Harga disepakati Supplier. Diubah dari Draf RFQ ke PO pada " . Carbon::now()->format('d/m/Y')),
+        ]);
+
+        AuditLog::record(
+            'UBAH',
+            'Pembelian',
+            "Mengonversi Draf RFQ menjadi PO: {$refNo}",
+            'purchases',
+            $oldData,
+            $purchase->toArray()
+        );
+
+        $this->clearRelatedCaches();
+
+        return response()->json([
+            'status'  => 'success',
+            'message' => 'Penawaran disepakati! Draf berhasil diubah menjadi Pesanan Pembelian resmi (Menunggu Persetujuan).',
+            'data'    => $purchase,
+        ]);
     }
 
-    /**
-     * Helper: Kembalikan stok ke gudang asal sesuai warehouse_log FIFO saat Surat Jalan dihapus.
-     */
-    private function restoreStockFromDeliveryItem(SaleDeliveryItem $dItem): void
-    {
-        $remainingToRestore = (int) $dItem->quantity;
-        if ($remainingToRestore <= 0) {
-            return;
-        }
+    // ==================== EDIT & HAPUS PESANAN PEMBELIAN (PO / RFQ / TAGIHAN) ====================
 
-        $log = (string) ($dItem->warehouse_log ?? '');
-        if ($log !== '' && preg_match_all('/(\d+)\s+unit\s+dari\s+([^,)]+)/i', $log, $matches, PREG_SET_ORDER)) {
-            foreach ($matches as $m) {
-                if ($remainingToRestore <= 0) {
-                    break;
-                }
-                $qty    = min($remainingToRestore, (int) $m[1]);
-                $whName = trim($m[2]);
-                if ($qty <= 0) {
-                    continue;
-                }
-
-                $wh = Warehouse::where('name', $whName)->first(['id']);
-                if ($wh) {
-                    $stock = ProductStock::firstOrCreate(
-                        ['warehouse_id' => $wh->id, 'product_sku' => $dItem->product_sku],
-                        ['quantity' => 0]
-                    );
-                    $stock->quantity += $qty;
-                    $stock->save();
-                    $remainingToRestore -= $qty;
-                }
-            }
-        }
-
-        if ($remainingToRestore > 0) {
-            $fallbackStock = ProductStock::where('product_sku', $dItem->product_sku)
-                ->orderBy('id', 'asc')
-                ->lockForUpdate()
-                ->first();
-
-            if ($fallbackStock) {
-                $fallbackStock->quantity += $remainingToRestore;
-                $fallbackStock->save();
-            } else {
-                $firstWh = Warehouse::orderBy('id', 'asc')->first(['id']);
-                if ($firstWh) {
-                    ProductStock::create([
-                        'warehouse_id' => $firstWh->id,
-                        'product_sku'  => $dItem->product_sku,
-                        'quantity'     => $remainingToRestore,
-                    ]);
-                }
-            }
-        }
-    }
-
-    // ==================== EDIT & HAPUS PESANAN PENJUALAN (SO / INVOICE) ====================
-
-    // PUT /api/web/sales/{id}
+    // PUT /api/web/purchases/{id}
     public function update(Request $request, int $id): JsonResponse
     {
-        if ($denied = $this->denyUnless('U', 'Akses ditolak: Anda tidak memiliki izin mengubah dokumen Penjualan.')) {
+        if ($denied = $this->denyUnless('U', 'Akses ditolak: Anda tidak memiliki izin mengubah dokumen Pembelian.')) {
             return $denied;
         }
 
@@ -5563,52 +4950,23 @@ class SaleController extends Controller
 
         DB::beginTransaction();
         try {
-            $sale = Sale::with(['items', 'deliveryItems', 'payments'])
+            $purchase = Purchase::with(['items', 'payments'])
                 ->lockForUpdate()
                 ->findOrFail($id);
 
-            $oldData       = $sale->toArray();
-            $hasDeliveries = $sale->deliveryItems->isNotEmpty() || $sale->items->sum('delivered_qty') > 0;
-            $hasPayments   = $sale->payments->isNotEmpty() || (float) $sale->paid_amount > 0;
-            $isEditingItemsOrCustomer = array_key_exists('items', $validated)
-                || (isset($validated['contact_id']) && (int) $validated['contact_id'] !== (int) $sale->contact_id);
+            $oldData       = $purchase->toArray();
+            $isReceived    = in_array($purchase->status, ['Pengiriman', 'Dibayar Sebagian', 'Tagihan', 'Selesai', 'Diretur'], true);
+            $hasPayments   = $purchase->payments->isNotEmpty() || (float) $purchase->paid_amount > 0;
+            $isEditingCore = array_key_exists('items', $validated)
+                || (isset($validated['contact_id']) && (int) $validated['contact_id'] !== (int) $purchase->contact_id);
 
-            if ($isEditingItemsOrCustomer && ($hasDeliveries || $hasPayments)) {
+            if ($isEditingCore && ($isReceived || $hasPayments)) {
                 DB::rollBack();
+
                 return response()->json([
                     'status'  => 'error',
-                    'message' => 'Item atau pelanggan tidak dapat diubah karena dokumen sudah memiliki Surat Jalan atau Pembayaran. Hapus Surat Jalan / Pembayaran terkait terlebih dahulu.',
+                    'message' => 'Item atau supplier tidak dapat diubah karena barang sudah diterima di gudang / sudah ada pembayaran. Batalkan penerimaan barang terlebih dahulu di menu Pengiriman Pembelian.',
                 ], 422);
-            }
-
-            if (array_key_exists('items', $validated) && !in_array($sale->status, ['Penawaran', 'Ditolak', 'Diretur'], true)) {
-                $requestedBySku = [];
-                foreach ($validated['items'] as $item) {
-                    $sku = $item['product_sku'];
-                    $requestedBySku[$sku] = ($requestedBySku[$sku] ?? 0) + (int) $item['quantity'];
-                }
-
-                foreach ($requestedBySku as $sku => $reqQty) {
-                    $product        = Product::where('sku', $sku)->lockForUpdate()->first();
-                    $availableStock = (int) ProductStock::where('product_sku', $sku)->sum('quantity');
-                    $prodName       = $product ? $product->name : $sku;
-
-                    if ($availableStock <= 0) {
-                        DB::rollBack();
-                        return response()->json([
-                            'status'  => 'error',
-                            'message' => "Gagal menyimpan perubahan: Stok produk {$prodName} ({$sku}) sedang kosong (0)!",
-                        ], 422);
-                    }
-
-                    if ($reqQty > $availableStock) {
-                        DB::rollBack();
-                        return response()->json([
-                            'status'  => 'error',
-                            'message' => "Gagal menyimpan perubahan: Stok produk {$prodName} ({$sku}) tidak mencukupi (Tersedia: {$availableStock}, Diminta: {$reqQty}).",
-                        ], 422);
-                    }
-                }
             }
 
             $updatePayload = [];
@@ -5626,7 +4984,7 @@ class SaleController extends Controller
             }
 
             if (array_key_exists('items', $validated)) {
-                SaleItem::where('sale_id', $sale->id)->delete();
+                PurchaseItem::where('purchase_id', $purchase->id)->delete();
 
                 $grandTotal    = 0;
                 $grandTax      = 0;
@@ -5645,21 +5003,18 @@ class SaleController extends Controller
                     $grandTotal    += $subTotal;
 
                     $rowsToInsert[] = [
-                        'sale_id'       => $sale->id,
-                        'product_sku'   => $item['product_sku'],
-                        'quantity'      => $item['quantity'],
-                        'delivered_qty' => 0,
-                        'price'         => $item['price'],
-                        'discount'      => $discount,
-                        'tax_rate'      => $item['tax_rate'],
-                        'tax_amount'    => $taxAmount,
-                        'sub_total'     => $subTotal,
+                        'purchase_id' => $purchase->id,
+                        'product_sku' => $item['product_sku'],
+                        'quantity'    => $item['quantity'],
+                        'price'       => $item['price'],
+                        'discount'    => $discount,
+                        'tax_rate'    => $item['tax_rate'],
+                        'tax_amount'  => $taxAmount,
+                        'sub_total'   => $subTotal,
                     ];
-
-                    Product::where('sku', $item['product_sku'])->update(['sell_price' => $item['price']]);
                 }
 
-                SaleItem::insert($rowsToInsert);
+                PurchaseItem::insert($rowsToInsert);
 
                 $updatePayload['total']          = $grandTotal;
                 $updatePayload['total_tax']      = $grandTax;
@@ -5667,17 +5022,17 @@ class SaleController extends Controller
             }
 
             if (!empty($updatePayload)) {
-                $sale->update($updatePayload);
+                $purchase->update($updatePayload);
             }
 
-            $refLabel = $sale->reference_no ?: "SO #{$sale->id}";
+            $refLabel = $purchase->reference_no ?: "PO #{$purchase->id}";
             AuditLog::record(
                 'UBAH',
-                'Penjualan',
-                "Memperbarui dokumen penjualan: {$refLabel} (Total: Rp " . number_format((float) $sale->total, 0, ',', '.') . ')',
-                'sales',
+                'Pembelian',
+                "Memperbarui dokumen pembelian: {$refLabel} (Total: Rp " . number_format((float) $purchase->total, 0, ',', '.') . ')',
+                'purchases',
                 $oldData,
-                $sale->fresh()->toArray()
+                $purchase->fresh()->toArray()
             );
 
             DB::commit();
@@ -5686,65 +5041,60 @@ class SaleController extends Controller
             return response()->json([
                 'status'  => 'success',
                 'message' => "Dokumen {$refLabel} berhasil diperbarui.",
-                'data'    => $sale->fresh()->load(['contact:id,name', 'items.product:sku,name,unit']),
+                'data'    => $purchase->fresh()->load(['contact:id,name', 'items.product:sku,name,unit']),
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
+
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Gagal memperbarui dokumen penjualan: ' . $e->getMessage(),
+                'message' => 'Gagal memperbarui dokumen pembelian: ' . $e->getMessage(),
             ], 500);
         }
     }
 
-    // DELETE /api/web/sales/{id}
+    // DELETE /api/web/purchases/{id}
     public function destroy(int $id): JsonResponse
     {
-        if ($denied = $this->denyUnless('D', 'Akses ditolak: Anda tidak memiliki izin menghapus dokumen Penjualan.')) {
+        if ($denied = $this->denyUnless('D', 'Akses ditolak: Anda tidak memiliki izin menghapus dokumen Pembelian.')) {
             return $denied;
         }
 
         DB::beginTransaction();
         try {
-            $sale = Sale::with(['items', 'deliveryItems.delivery:id,sj_number', 'payments'])
+            $purchase = Purchase::with(['items', 'payments'])
                 ->lockForUpdate()
                 ->findOrFail($id);
 
-            $sjNumbers = $sale->deliveryItems
-                ->map(fn($di) => $di->delivery?->sj_number)
-                ->filter()
-                ->unique()
-                ->values()
-                ->all();
-
-            if (!empty($sjNumbers) || $sale->items->sum('delivered_qty') > 0) {
+            if ($purchase->payments->isNotEmpty() || (float) $purchase->paid_amount > 0) {
                 DB::rollBack();
-                $sjList = !empty($sjNumbers) ? ' (' . implode(', ', $sjNumbers) . ')' : '';
+
                 return response()->json([
                     'status'  => 'error',
-                    'message' => "Dokumen tidak dapat dihapus karena masih terhubung dengan Surat Jalan{$sjList}. Hapus Surat Jalan terkait terlebih dahulu di menu Pengiriman Penjualan.",
+                    'message' => 'Dokumen tidak dapat dihapus karena sudah memiliki riwayat pembayaran. Hapus pembayaran terkait terlebih dahulu di detail Tagihan Pembelian.',
                 ], 422);
             }
 
-            if ($sale->payments->isNotEmpty() || (float) $sale->paid_amount > 0) {
+            if (in_array($purchase->status, ['Pengiriman', 'Dibayar Sebagian', 'Tagihan', 'Selesai', 'Diretur'], true)) {
                 DB::rollBack();
+
                 return response()->json([
                     'status'  => 'error',
-                    'message' => 'Dokumen tidak dapat dihapus karena sudah memiliki riwayat pembayaran. Hapus pembayaran terkait terlebih dahulu di detail Tagihan Penjualan.',
+                    'message' => 'Dokumen tidak dapat dihapus karena barang sudah masuk gudang. Batalkan penerimaan barang terlebih dahulu di menu Pengiriman Pembelian agar stok dan jurnal dikembalikan.',
                 ], 422);
             }
 
-            $oldData  = $sale->toArray();
-            $refLabel = $sale->reference_no ?: "SO #{$sale->id}";
+            $oldData  = $purchase->toArray();
+            $refLabel = $purchase->reference_no ?: "PO #{$purchase->id}";
 
-            SaleItem::where('sale_id', $sale->id)->delete();
-            $sale->delete();
+            PurchaseItem::where('purchase_id', $purchase->id)->delete();
+            $purchase->delete();
 
             AuditLog::record(
                 'HAPUS',
-                'Penjualan',
-                "Menghapus dokumen penjualan: {$refLabel}",
-                'sales',
+                'Pembelian',
+                "Menghapus dokumen pembelian: {$refLabel}",
+                'purchases',
                 $oldData,
                 null
             );
@@ -5758,49 +5108,57 @@ class SaleController extends Controller
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
+
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Gagal menghapus dokumen penjualan: ' . $e->getMessage(),
+                'message' => 'Gagal menghapus dokumen pembelian: ' . $e->getMessage(),
             ], 500);
         }
     }
 
-    // ==================== EDIT & HAPUS SURAT JALAN (DELIVERY) ====================
+    // ==================== EDIT & BATALKAN PENERIMAAN BARANG (DELIVERY) ====================
 
-    // PUT /api/web/sales/deliveries/{id}
+    // PUT /api/web/purchases/{id}/delivery
     public function updateDelivery(Request $request, int $id): JsonResponse
     {
-        if ($denied = $this->denyUnless('U', 'Akses ditolak: Anda tidak memiliki izin mengubah Surat Jalan Penjualan.')) {
+        if ($denied = $this->denyUnless('U', 'Akses ditolak: Anda tidak memiliki izin mengubah penerimaan barang Pembelian.')) {
             return $denied;
         }
 
         $validated = $request->validate([
-            'delivery_date' => 'required|date',
-            'driver_info'   => 'nullable|string|max:150',
-            'notes'         => 'nullable|string|max:500',
+            'date'  => 'required|date',
+            'notes' => 'nullable|string',
         ]);
 
         DB::beginTransaction();
         try {
-            $delivery = SaleDelivery::lockForUpdate()->findOrFail($id);
-            $oldData  = $delivery->toArray();
+            $purchase = Purchase::lockForUpdate()->findOrFail($id);
+            if ($purchase->status !== 'Pengiriman') {
+                DB::rollBack();
 
-            $delivery->update([
-                'delivery_date' => $validated['delivery_date'],
-                'driver_info'   => $validated['driver_info'] ?? null,
-                'notes'         => $validated['notes'] ?? null,
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Hanya dokumen berstatus Diterima (Pengiriman) yang dapat diubah dari halaman ini.',
+                ], 422);
+            }
+
+            $oldData = $purchase->toArray();
+            $purchase->update([
+                'date'  => $validated['date'],
+                'notes' => $validated['notes'] ?? '',
             ]);
 
-            Journal::where('reference_no', $delivery->sj_number)
-                ->update(['date' => $validated['delivery_date']]);
+            Journal::where('reference_no', 'LIKE', 'RCV-P-%-' . $purchase->id)
+                ->update(['date' => $validated['date']]);
 
+            $refLabel = $purchase->reference_no ?: "PO #{$purchase->id}";
             AuditLog::record(
                 'UBAH',
-                'Penjualan',
-                "Memperbarui Surat Jalan {$delivery->sj_number}",
-                'sale_deliveries',
+                'Pembelian',
+                "Memperbarui penerimaan barang {$refLabel}",
+                'purchases',
                 $oldData,
-                $delivery->fresh()->toArray()
+                $purchase->fresh()->toArray()
             );
 
             DB::commit();
@@ -5808,83 +5166,126 @@ class SaleController extends Controller
 
             return response()->json([
                 'status'  => 'success',
-                'message' => "Surat Jalan {$delivery->sj_number} berhasil diperbarui.",
-                'data'    => $delivery->fresh()->load(['contact:id,name,address,phone', 'items.product:sku,name,unit', 'items.sale:id,reference_no,date,payment_status']),
+                'message' => "Data penerimaan {$refLabel} berhasil diperbarui.",
+                'data'    => $purchase->fresh(),
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
+
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Gagal memperbarui Surat Jalan: ' . $e->getMessage(),
+                'message' => 'Gagal memperbarui penerimaan barang: ' . $e->getMessage(),
             ], 500);
         }
     }
 
-    // DELETE /api/web/sales/deliveries/{id}
-    public function destroyDelivery(int $id): JsonResponse
+    // DELETE /api/web/purchases/{id}/receive (Batalkan penerimaan -> rollback stok, HPP, jurnal, status kembali ke Pesanan)
+    public function cancelReceive(int $id): JsonResponse
     {
-        if ($denied = $this->denyUnless('D', 'Akses ditolak: Anda tidak memiliki izin menghapus Surat Jalan Penjualan.')) {
+        if ($denied = $this->denyUnless('D', 'Akses ditolak: Anda tidak memiliki izin membatalkan penerimaan barang Pembelian.')) {
             return $denied;
         }
 
         DB::beginTransaction();
         try {
-            $delivery = SaleDelivery::with(['items.saleItem'])
+            $purchase = Purchase::with(['items', 'payments'])
                 ->lockForUpdate()
                 ->findOrFail($id);
 
-            $oldData        = $delivery->toArray();
-            $sjNumber       = $delivery->sj_number;
-            $wasReturned    = $delivery->status === 'Diretur';
-            $touchedSaleIds = [];
+            if ($purchase->payments->isNotEmpty() || (float) $purchase->paid_amount > 0) {
+                DB::rollBack();
 
-            foreach ($delivery->items as $dItem) {
-                if (!$wasReturned) {
-                    $this->restoreStockFromDeliveryItem($dItem);
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Penerimaan tidak dapat dibatalkan karena sudah memiliki pembayaran. Hapus riwayat pembayaran terlebih dahulu di menu Tagihan Pembelian.',
+                ], 422);
+            }
 
-                    if ($dItem->sale_item_id) {
-                        $sItem = SaleItem::lockForUpdate()->find($dItem->sale_item_id);
-                        if ($sItem) {
-                            $sItem->update([
-                                'delivered_qty' => max(0, (int) $sItem->delivered_qty - (int) $dItem->quantity),
-                            ]);
-                        }
+            if ($purchase->status !== 'Pengiriman') {
+                DB::rollBack();
+
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Hanya dokumen berstatus Pengiriman (Diterima) yang dapat dibatalkan penerimaannya.',
+                ], 422);
+            }
+
+            $oldData = $purchase->toArray();
+
+            $targetWarehouseId = null;
+            if (preg_match('/Diterima dan disimpan di:\s*([^\r\n]+)/i', (string) ($purchase->notes ?? ''), $m)) {
+                $wh = Warehouse::where('name', trim($m[1]))->first(['id']);
+                if ($wh) {
+                    $targetWarehouseId = $wh->id;
+                }
+            }
+
+            foreach ($purchase->items as $item) {
+                $product = Product::where('sku', $item->product_sku)->lockForUpdate()->first();
+                $qty     = (int) $item->quantity;
+
+                $stockRecord = null;
+                if ($targetWarehouseId) {
+                    $stockRecord = ProductStock::where('warehouse_id', $targetWarehouseId)
+                        ->where('product_sku', $item->product_sku)
+                        ->lockForUpdate()
+                        ->first();
+                }
+
+                if (!$stockRecord || $stockRecord->quantity < $qty) {
+                    $stockRecord = ProductStock::where('product_sku', $item->product_sku)
+                        ->where('quantity', '>=', $qty)
+                        ->orderByDesc('quantity')
+                        ->lockForUpdate()
+                        ->first();
+                }
+
+                if (!$stockRecord || $stockRecord->quantity < $qty) {
+                    DB::rollBack();
+                    $prodName = $product ? $product->name : $item->product_sku;
+
+                    return response()->json([
+                        'status'  => 'error',
+                        'message' => "Gagal membatalkan penerimaan: Stok {$prodName} ({$item->product_sku}) di gudang tidak mencukupi (kemungkinan sebagian stok sudah keluar/terjual).",
+                    ], 422);
+                }
+
+                $globalStockBefore       = (int) ProductStock::where('product_sku', $item->product_sku)->sum('quantity');
+                $stockRecord->quantity  -= $qty;
+                $stockRecord->save();
+
+                if ($product) {
+                    $bruto            = $qty * (float) $item->price;
+                    $netIncomingValue = max(0, $bruto - (float) ($item->discount ?? 0));
+                    $remainingGlobal  = max(0, $globalStockBefore - $qty);
+
+                    if ($remainingGlobal > 0) {
+                        $revertedVal = ($globalStockBefore * (float) $product->hpp) - $netIncomingValue;
+                        $product->update(['hpp' => max(0, $revertedVal / $remainingGlobal)]);
                     }
                 }
-
-                $touchedSaleIds[$dItem->sale_id] = true;
             }
 
-            $refsToDelete = [$sjNumber];
-            if ($wasReturned && preg_match_all('/No\.\s*Retur:\s*([^\s)]+)/i', (string) ($delivery->notes ?? ''), $retMatches)) {
-                foreach ($retMatches[1] as $retRef) {
-                    $refsToDelete[] = trim($retRef);
-                }
-            }
-
-            $journals = Journal::whereIn('reference_no', array_unique($refsToDelete))->get(['id']);
+            $journals = Journal::where('reference_no', 'LIKE', 'RCV-P-%-' . $purchase->id)->get(['id']);
             foreach ($journals as $journal) {
                 JournalEntry::where('journal_id', $journal->id)->delete();
                 $journal->delete();
             }
 
-            SaleDeliveryItem::where('sale_delivery_id', $delivery->id)->delete();
-            $delivery->delete();
+            $cleanedNotes = trim((string) preg_replace('/\r?\n?\[Masuk Gudang\][^\r\n]*/i', '', (string) ($purchase->notes ?? '')));
+            $purchase->update([
+                'status' => 'Pesanan',
+                'notes'  => $cleanedNotes,
+            ]);
 
-            foreach (array_keys($touchedSaleIds) as $sId) {
-                $saleToSync = Sale::lockForUpdate()->find($sId);
-                if ($saleToSync) {
-                    $this->syncSaleStatuses($saleToSync);
-                }
-            }
-
+            $refLabel = $purchase->reference_no ?: "PO #{$purchase->id}";
             AuditLog::record(
                 'HAPUS',
-                'Penjualan',
-                "Menghapus Surat Jalan {$sjNumber} (stok & jurnal terkait telah dibatalkan)",
-                'sale_deliveries',
+                'Pembelian',
+                "Membatalkan penerimaan barang {$refLabel} (stok gudang & jurnal penerimaan ditarik kembali, status kembali ke Pesanan)",
+                'purchases',
                 $oldData,
-                null
+                $purchase->fresh()->toArray()
             );
 
             DB::commit();
@@ -5892,23 +5293,25 @@ class SaleController extends Controller
 
             return response()->json([
                 'status'  => 'success',
-                'message' => "Surat Jalan {$sjNumber} berhasil dihapus. Stok gudang, jurnal, dan status pengiriman Invoice telah dikembalikan.",
+                'message' => "Penerimaan {$refLabel} berhasil dibatalkan! Stok gudang & jurnal telah dikembalikan, dokumen kini dapat diedit atau dihapus di menu Pesanan Pembelian.",
+                'data'    => $purchase->fresh(),
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
+
             return response()->json([
                 'status'  => 'error',
-                'message' => 'Gagal menghapus Surat Jalan: ' . $e->getMessage(),
+                'message' => 'Gagal membatalkan penerimaan barang: ' . $e->getMessage(),
             ], 500);
         }
     }
 
-    // ==================== EDIT & HAPUS PEMBAYARAN INVOICE ====================
+    // ==================== EDIT & HAPUS PEMBAYARAN TAGIHAN PEMBELIAN ====================
 
-    // PUT /api/web/sales/payments/{paymentId}
+    // PUT /api/web/purchases/payments/{paymentId}
     public function updatePayment(Request $request, int $paymentId): JsonResponse
     {
-        if ($denied = $this->denyUnless('U', 'Akses ditolak: Anda tidak memiliki izin mengubah pembayaran Penjualan.')) {
+        if ($denied = $this->denyUnless('U', 'Akses ditolak: Anda tidak memiliki izin mengubah pembayaran Pembelian.')) {
             return $denied;
         }
 
@@ -5922,31 +5325,33 @@ class SaleController extends Controller
 
         DB::beginTransaction();
         try {
-            $payment = SalePayment::lockForUpdate()->findOrFail($paymentId);
-            $sale    = Sale::lockForUpdate()->findOrFail($payment->sale_id);
+            $payment  = PurchasePayment::lockForUpdate()->findOrFail($paymentId);
+            $purchase = Purchase::lockForUpdate()->findOrFail($payment->purchase_id);
 
-            $otherPaid = (float) SalePayment::where('sale_id', $sale->id)
+            $otherPaid = (float) PurchasePayment::where('purchase_id', $purchase->id)
                 ->where('id', '!=', $payment->id)
                 ->sum('amount');
 
             $newAmount = (float) $validated['amount'];
-            if (($otherPaid + $newAmount) > ((float) $sale->total + 1)) {
+            if (($otherPaid + $newAmount) > ((float) $purchase->total + 1)) {
                 DB::rollBack();
-                $maxAllowed = max(0, (float) $sale->total - $otherPaid);
+                $maxAllowed = max(0, (float) $purchase->total - $otherPaid);
+
                 return response()->json([
                     'status'  => 'error',
-                    'message' => 'Nominal melebihi sisa tagihan. Maksimal yang dapat diinput: Rp ' . number_format($maxAllowed, 0, ',', '.'),
+                    'message' => 'Nominal melebihi sisa hutang. Maksimal yang dapat diinput: Rp ' . number_format($maxAllowed, 0, ',', '.'),
                 ], 422);
             }
 
-            $bankAcc   = Account::where('code', $validated['payment_account'])->where('is_header', false)->first(['code', 'name']);
-            $arAccCode = $this->resolveReceivableAccountCode();
+            $payableCode = $this->resolvePayableAccountCode($purchase);
+            $bankAccount = Account::where('code', $validated['payment_account'])->where('is_header', false)->first(['code', 'name']);
 
-            if (!$bankAcc || !$arAccCode) {
+            if (!$payableCode || !$bankAccount) {
                 DB::rollBack();
+
                 return response()->json([
                     'status'  => 'error',
-                    'message' => 'Akun Kas/Bank atau Akun Piutang Usaha (13%) tidak ditemukan di CoA.',
+                    'message' => 'Akun Hutang Usaha (31%) atau Akun Kas/Bank tidak valid.',
                 ], 422);
             }
 
@@ -5965,30 +5370,31 @@ class SaleController extends Controller
                 if ($journal) {
                     $journal->update([
                         'date'        => $validated['date'],
-                        'description' => "{$validated['payment_type']} Invoice " . ($sale->reference_no ?: "SO #{$sale->id}") . " ({$bankAcc->name}) - Ref: {$payment->reference_no}",
+                        'description' => "{$validated['payment_type']} Hutang PO #{$purchase->id} ({$bankAccount->name}) - Ref: {$payment->reference_no}",
                     ]);
                     JournalEntry::where('journal_id', $journal->id)->delete();
                     JournalEntry::insert([
-                        ['journal_id' => $journal->id, 'account_code' => $bankAcc->code, 'debit' => $newAmount, 'credit' => 0],
-                        ['journal_id' => $journal->id, 'account_code' => $arAccCode, 'debit' => 0, 'credit' => $newAmount],
+                        ['journal_id' => $journal->id, 'account_code' => $payableCode, 'debit' => $newAmount, 'credit' => 0],
+                        ['journal_id' => $journal->id, 'account_code' => $bankAccount->code, 'debit' => 0, 'credit' => $newAmount],
                     ]);
                 }
             }
 
-            $totalPaidNow = min((float) $sale->total, $otherPaid + $newAmount);
-            $latestPay    = SalePayment::where('sale_id', $sale->id)->orderByDesc('date')->orderByDesc('id')->first();
+            $totalPaidNow = min((float) $purchase->total, $otherPaid + $newAmount);
+            $isFullyPaid  = ((float) $purchase->total - $totalPaidNow) <= 1;
+            $latestPay    = PurchasePayment::where('purchase_id', $purchase->id)->orderByDesc('date')->orderByDesc('id')->first();
 
-            $sale->update([
+            $purchase->update([
+                'status'               => $isFullyPaid ? 'Tagihan' : ($totalPaidNow > 0 ? 'Dibayar Sebagian' : 'Pengiriman'),
                 'paid_amount'          => $totalPaidNow,
                 'payment_account_code' => $latestPay?->payment_account_code,
             ]);
-            $this->syncSaleStatuses($sale);
 
             AuditLog::record(
                 'UBAH',
-                'Penjualan',
-                "Memperbarui pembayaran ({$payment->reference_no}) pada " . ($sale->reference_no ?: "SO #{$sale->id}") . ' menjadi Rp ' . number_format($newAmount, 0, ',', '.') . " via {$bankAcc->name}",
-                'sale_payments',
+                'Pembelian',
+                "Memperbarui pembayaran ({$payment->reference_no}) pada " . ($purchase->reference_no ?: "PO #{$purchase->id}") . ' menjadi Rp ' . number_format($newAmount, 0, ',', '.') . " via {$bankAccount->name}",
+                'purchase_payments',
                 $oldPayment,
                 $payment->fresh()->toArray()
             );
@@ -5998,11 +5404,12 @@ class SaleController extends Controller
 
             return response()->json([
                 'status'  => 'success',
-                'message' => 'Data pembayaran dan jurnal kas/bank berhasil diperbarui.',
-                'data'    => $sale->fresh()->load('payments.paymentAccount:code,name'),
+                'message' => 'Pembayaran hutang dan jurnal kas/bank berhasil diperbarui.',
+                'data'    => $purchase->fresh()->load('payments.paymentAccount:code,name'),
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
+
             return response()->json([
                 'status'  => 'error',
                 'message' => 'Gagal memperbarui pembayaran: ' . $e->getMessage(),
@@ -6010,17 +5417,17 @@ class SaleController extends Controller
         }
     }
 
-    // DELETE /api/web/sales/payments/{paymentId}
+    // DELETE /api/web/purchases/payments/{paymentId}
     public function destroyPayment(int $paymentId): JsonResponse
     {
-        if ($denied = $this->denyUnless('D', 'Akses ditolak: Anda tidak memiliki izin menghapus pembayaran Penjualan.')) {
+        if ($denied = $this->denyUnless('D', 'Akses ditolak: Anda tidak memiliki izin menghapus pembayaran Pembelian.')) {
             return $denied;
         }
 
         DB::beginTransaction();
         try {
-            $payment    = SalePayment::lockForUpdate()->findOrFail($paymentId);
-            $sale       = Sale::lockForUpdate()->findOrFail($payment->sale_id);
+            $payment    = PurchasePayment::lockForUpdate()->findOrFail($paymentId);
+            $purchase   = Purchase::lockForUpdate()->findOrFail($payment->purchase_id);
             $oldPayment = $payment->toArray();
             $payRef     = $payment->reference_no;
 
@@ -6034,20 +5441,20 @@ class SaleController extends Controller
 
             $payment->delete();
 
-            $remainingPaid = (float) SalePayment::where('sale_id', $sale->id)->sum('amount');
-            $latestPay     = SalePayment::where('sale_id', $sale->id)->orderByDesc('date')->orderByDesc('id')->first();
+            $remainingPaid = (float) PurchasePayment::where('purchase_id', $purchase->id)->sum('amount');
+            $latestPay     = PurchasePayment::where('purchase_id', $purchase->id)->orderByDesc('date')->orderByDesc('id')->first();
 
-            $sale->update([
+            $purchase->update([
+                'status'               => $remainingPaid > 0 ? 'Dibayar Sebagian' : 'Pengiriman',
                 'paid_amount'          => $remainingPaid,
                 'payment_account_code' => $latestPay?->payment_account_code,
             ]);
-            $this->syncSaleStatuses($sale);
 
             AuditLog::record(
                 'HAPUS',
-                'Penjualan',
-                "Menghapus pembayaran ({$payRef}) sebesar Rp " . number_format((float) $oldPayment['amount'], 0, ',', '.') . ' dari ' . ($sale->reference_no ?: "SO #{$sale->id}"),
-                'sale_payments',
+                'Pembelian',
+                "Menghapus pembayaran ({$payRef}) sebesar Rp " . number_format((float) $oldPayment['amount'], 0, ',', '.') . ' dari ' . ($purchase->reference_no ?: "PO #{$purchase->id}"),
+                'purchase_payments',
                 $oldPayment,
                 null
             );
@@ -6057,11 +5464,12 @@ class SaleController extends Controller
 
             return response()->json([
                 'status'  => 'success',
-                'message' => 'Pembayaran dan jurnal terkait berhasil dihapus. Status tagihan telah disesuaikan kembali.',
-                'data'    => $sale->fresh()->load('payments.paymentAccount:code,name'),
+                'message' => 'Pembayaran dan jurnal kas/bank terkait berhasil dihapus. Status hutang telah disesuaikan kembali.',
+                'data'    => $purchase->fresh()->load('payments.paymentAccount:code,name'),
             ]);
         } catch (\Exception $e) {
             DB::rollBack();
+
             return response()->json([
                 'status'  => 'error',
                 'message' => 'Gagal menghapus pembayaran: ' . $e->getMessage(),
