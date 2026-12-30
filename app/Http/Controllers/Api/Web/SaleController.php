@@ -7481,9 +7481,72 @@ class SaleController extends Controller
                 ], 422);
             }
 
+            // $oldData        = $delivery->toArray();
+            // $totalRevReturn = 0;
+            // $totalHppReturn = 0;
+            // $touchedSaleIds = [];
+
+            // foreach ($delivery->items as $dItem) {
+            //     $stock = ProductStock::firstOrCreate(
+            //         ['warehouse_id' => $validated['warehouse_id'], 'product_sku' => $dItem->product_sku],
+            //         ['quantity' => 0]
+            //     );
+            //     $stock->quantity += $dItem->quantity;
+            //     $stock->save();
+
+            //     $totalHppReturn += ($dItem->quantity * (float) $dItem->hpp_unit);
+
+            //     if ($dItem->saleItem) {
+            //         $sItem       = SaleItem::lockForUpdate()->find($dItem->sale_item_id);
+            //         $propRevenue = $sItem && $sItem->quantity > 0
+            //             ? round(($dItem->quantity / $sItem->quantity) * (float) $sItem->sub_total, 2)
+            //             : 0;
+            //         $totalRevReturn += $propRevenue;
+
+            //         if ($sItem) {
+            //             $sItem->update([
+            //                 'delivered_qty' => max(0, (int) $sItem->delivered_qty - (int) $dItem->quantity),
+            //             ]);
+            //         }
+            //     }
+
+            //     $touchedSaleIds[$dItem->sale_id] = true;
+            // }
+
+            // $now     = Carbon::now();
+            // $retCode = $this->generateDocNumber('RET', $now->toDateString());
+            // $entries = [];
+
+            // if ($totalRevReturn > 0) {
+            //     $j1 = Journal::create([
+            //         'date'         => $now,
+            //         'description'  => "Retur Surat Jalan {$delivery->sj_number} - {$validated['reason']}",
+            //         'reference_no' => $retCode,
+            //     ]);
+            //     $entries[] = ['journal_id' => $j1->id, 'account_code' => $revAcc->code, 'debit' => $totalRevReturn, 'credit' => 0];
+            //     $entries[] = ['journal_id' => $j1->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $totalRevReturn];
+            // }
+
+            // if ($totalHppReturn > 0) {
+            //     $j2 = Journal::create([
+            //         'date'         => $now,
+            //         'description'  => "Pembalikan HPP Retur {$delivery->sj_number}",
+            //         'reference_no' => $retCode,
+            //     ]);
+            //     $entries[] = ['journal_id' => $j2->id, 'account_code' => $invAcc->code, 'debit' => $totalHppReturn, 'credit' => 0];
+            //     $entries[] = ['journal_id' => $j2->id, 'account_code' => $cogsAcc->code, 'debit' => 0, 'credit' => $totalHppReturn];
+            // }
+
+            // if (!empty($entries)) {
+            //     JournalEntry::insert($entries);
+            // }
+
             $oldData        = $delivery->toArray();
             $totalRevReturn = 0;
             $totalHppReturn = 0;
+            $revByAccount   = [];
+            $hppByAccount   = [];
+            $invByAccount   = [];
             $touchedSaleIds = [];
 
             foreach ($delivery->items as $dItem) {
@@ -7494,7 +7557,16 @@ class SaleController extends Controller
                 $stock->quantity += $dItem->quantity;
                 $stock->save();
 
-                $totalHppReturn += ($dItem->quantity * (float) $dItem->hpp_unit);
+                $productName     = Product::withTrashed()->where('sku', $dItem->product_sku)->value('name');
+                $itemHpp         = $dItem->quantity * (float) $dItem->hpp_unit;
+                $totalHppReturn += $itemHpp;
+
+                if ($itemHpp > 0) {
+                    $itemCogsCode = $this->resolveAccountCodeByPrefixAndProduct('60', $productName) ?? $defaultCogsCode;
+                    $itemInvCode  = $this->resolveAccountCodeByPrefixAndProduct('16', $productName) ?? $defaultInvCode;
+                    $hppByAccount[$itemCogsCode] = ($hppByAccount[$itemCogsCode] ?? 0) + $itemHpp;
+                    $invByAccount[$itemInvCode]  = ($invByAccount[$itemInvCode] ?? 0) + $itemHpp;
+                }
 
                 if ($dItem->saleItem) {
                     $sItem       = SaleItem::lockForUpdate()->find($dItem->sale_item_id);
@@ -7502,6 +7574,11 @@ class SaleController extends Controller
                         ? round(($dItem->quantity / $sItem->quantity) * (float) $sItem->sub_total, 2)
                         : 0;
                     $totalRevReturn += $propRevenue;
+
+                    if ($propRevenue > 0) {
+                        $itemRevCode = $this->resolveAccountCodeByPrefixAndProduct('50', $productName) ?? $defaultRevCode;
+                        $revByAccount[$itemRevCode] = ($revByAccount[$itemRevCode] ?? 0) + $propRevenue;
+                    }
 
                     if ($sItem) {
                         $sItem->update([
@@ -7523,8 +7600,10 @@ class SaleController extends Controller
                     'description'  => "Retur Surat Jalan {$delivery->sj_number} - {$validated['reason']}",
                     'reference_no' => $retCode,
                 ]);
-                $entries[] = ['journal_id' => $j1->id, 'account_code' => $revAcc->code, 'debit' => $totalRevReturn, 'credit' => 0];
-                $entries[] = ['journal_id' => $j1->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $totalRevReturn];
+                foreach ($revByAccount as $accCode => $amt) {
+                    $entries[] = ['journal_id' => $j1->id, 'account_code' => $accCode, 'debit' => $amt, 'credit' => 0];
+                }
+                $entries[] = ['journal_id' => $j1->id, 'account_code' => $arAccCode, 'debit' => 0, 'credit' => $totalRevReturn];
             }
 
             if ($totalHppReturn > 0) {
@@ -7533,8 +7612,12 @@ class SaleController extends Controller
                     'description'  => "Pembalikan HPP Retur {$delivery->sj_number}",
                     'reference_no' => $retCode,
                 ]);
-                $entries[] = ['journal_id' => $j2->id, 'account_code' => $invAcc->code, 'debit' => $totalHppReturn, 'credit' => 0];
-                $entries[] = ['journal_id' => $j2->id, 'account_code' => $cogsAcc->code, 'debit' => 0, 'credit' => $totalHppReturn];
+                foreach ($invByAccount as $accCode => $amt) {
+                    $entries[] = ['journal_id' => $j2->id, 'account_code' => $accCode, 'debit' => $amt, 'credit' => 0];
+                }
+                foreach ($hppByAccount as $accCode => $amt) {
+                    $entries[] = ['journal_id' => $j2->id, 'account_code' => $accCode, 'debit' => 0, 'credit' => $amt];
+                }
             }
 
             if (!empty($entries)) {
@@ -7619,12 +7702,20 @@ class SaleController extends Controller
                 return response()->json(['status' => 'error', 'message' => 'Nominal pembayaran melebihi sisa tagihan.'], 422);
             }
 
-            $bankAcc = Account::where('code', $validated['payment_account'])->where('is_header', false)->first(['code', 'name']);
-            $arAcc   = Account::where('code', 'LIKE', '12%')->where('is_header', false)->first(['code']);
+            // $bankAcc = Account::where('code', $validated['payment_account'])->where('is_header', false)->first(['code', 'name']);
+            // $arAcc   = Account::where('code', 'LIKE', '12%')->where('is_header', false)->first(['code']);
 
-            if (!$bankAcc || !$arAcc) {
+            // if (!$bankAcc || !$arAcc) {
+            //     DB::rollBack();
+            //     return response()->json(['status' => 'error', 'message' => 'Akun Kas/Bank atau Akun Piutang Usaha (12%) tidak ditemukan di CoA.'], 422);
+            // }
+
+            $bankAcc   = Account::where('code', $validated['payment_account'])->where('is_header', false)->first(['code', 'name']);
+            $arAccCode = $this->resolveReceivableAccountCode();
+
+            if (!$bankAcc || !$arAccCode) {
                 DB::rollBack();
-                return response()->json(['status' => 'error', 'message' => 'Akun Kas/Bank atau Akun Piutang Usaha (12%) tidak ditemukan di CoA.'], 422);
+                return response()->json(['status' => 'error', 'message' => 'Akun Kas/Bank atau Akun Piutang Usaha (13%) tidak ditemukan di CoA.'], 422);
             }
 
             $oldData     = $sale->toArray();
@@ -7664,9 +7755,14 @@ class SaleController extends Controller
                 'reference_no' => $journalCode,
             ]);
 
+            // JournalEntry::insert([
+            //     ['journal_id' => $j1->id, 'account_code' => $bankAcc->code, 'debit' => $payAmount, 'credit' => 0],
+            //     ['journal_id' => $j1->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $payAmount],
+            // ]);
+
             JournalEntry::insert([
                 ['journal_id' => $j1->id, 'account_code' => $bankAcc->code, 'debit' => $payAmount, 'credit' => 0],
-                ['journal_id' => $j1->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $payAmount],
+                ['journal_id' => $j1->id, 'account_code' => $arAccCode, 'debit' => 0, 'credit' => $payAmount],
             ]);
 
             AuditLog::record(
@@ -8106,24 +8202,92 @@ class SaleController extends Controller
                 return response()->json(['status' => 'error', 'message' => 'Belum ada barang yang dikirim pada dokumen ini.'], 422);
             }
 
-            $arAcc   = Account::where('code', 'LIKE', '12%')->where('is_header', false)->first(['code']);
-            $revAcc  = Account::where('code', 'LIKE', '50%')->where('is_header', false)->first(['code'])
-                ?? Account::where('code', 'LIKE', '4%')->where('is_header', false)->first(['code']);
-            $cogsAcc = Account::where('code', 'LIKE', '60%')->where('is_header', false)->first(['code'])
-                ?? Account::where('code', 'LIKE', '5%')->where('is_header', false)->first(['code']);
-            $invAcc  = Account::where('code', 'LIKE', '13%')->where('is_header', false)->first(['code'])
-                ?? Account::where('code', 'LIKE', '16%')->where('is_header', false)->first(['code']);
+            // $arAcc   = Account::where('code', 'LIKE', '12%')->where('is_header', false)->first(['code']);
+            // $revAcc  = Account::where('code', 'LIKE', '50%')->where('is_header', false)->first(['code'])
+            //     ?? Account::where('code', 'LIKE', '4%')->where('is_header', false)->first(['code']);
+            // $cogsAcc = Account::where('code', 'LIKE', '60%')->where('is_header', false)->first(['code'])
+            //     ?? Account::where('code', 'LIKE', '5%')->where('is_header', false)->first(['code']);
+            // $invAcc  = Account::where('code', 'LIKE', '13%')->where('is_header', false)->first(['code'])
+            //     ?? Account::where('code', 'LIKE', '16%')->where('is_header', false)->first(['code']);
 
-            if (!$arAcc || !$revAcc || !$cogsAcc || !$invAcc) {
+            // if (!$arAcc || !$revAcc || !$cogsAcc || !$invAcc) {
+            //     DB::rollBack();
+            //     return response()->json([
+            //         'status'  => 'error',
+            //         'message' => 'Konfigurasi Akun (Piutang 12%, Persediaan 13%, Pendapatan 50%, HPP 60%) belum lengkap di CoA!',
+            //     ], 422);
+            // }
+
+            // $oldData  = $sale->toArray();
+            // $totalHPP = 0;
+
+            // foreach ($sale->items as $item) {
+            //     $qtyToReturn = (int) ($item->delivered_qty ?: $item->quantity);
+            //     if ($qtyToReturn <= 0) {
+            //         continue;
+            //     }
+
+            //     $product = Product::withTrashed()
+            //         ->where('sku', $item->product_sku)
+            //         ->lockForUpdate()
+            //         ->first();
+
+            //     $stock = ProductStock::firstOrCreate(
+            //         ['warehouse_id' => $validated['warehouse_id'], 'product_sku' => $item->product_sku],
+            //         ['quantity' => 0]
+            //     );
+            //     $stock->quantity += $qtyToReturn;
+            //     $stock->save();
+
+            //     $totalHPP += ($qtyToReturn * (float) ($product->hpp ?? 0));
+            //     $item->update(['delivered_qty' => 0]);
+            // }
+
+            // $now     = Carbon::now();
+            // $retCode = $this->generateDocNumber('RET', $now->toDateString());
+
+            // $j1 = Journal::create([
+            //     'date'         => $now,
+            //     'description'  => "Retur Penjualan (Credit Note) SO #{$sale->id} - {$validated['reason']}",
+            //     'reference_no' => $retCode,
+            // ]);
+
+            // $entries = [
+            //     ['journal_id' => $j1->id, 'account_code' => $revAcc->code, 'debit' => $sale->total, 'credit' => 0],
+            //     ['journal_id' => $j1->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $sale->total],
+            // ];
+
+            // if ($totalHPP > 0) {
+            //     $j2 = Journal::create([
+            //         'date'         => $now,
+            //         'description'  => "Pembalikan HPP Retur SO #{$sale->id}",
+            //         'reference_no' => $retCode,
+            //     ]);
+            //     $entries[] = ['journal_id' => $j2->id, 'account_code' => $invAcc->code, 'debit' => $totalHPP, 'credit' => 0];
+            //     $entries[] = ['journal_id' => $j2->id, 'account_code' => $cogsAcc->code, 'debit' => 0, 'credit' => $totalHPP];
+            // }
+
+            // JournalEntry::insert($entries);
+
+            $arAccCode       = $this->resolveReceivableAccountCode();
+            $defaultRevCode  = $this->resolveAccountCodeByPrefixAndProduct('50')
+                ?? $this->resolveAccountCodeByPrefixAndProduct('5');
+            $defaultCogsCode = $this->resolveAccountCodeByPrefixAndProduct('60');
+            $defaultInvCode  = $this->resolveAccountCodeByPrefixAndProduct('16');
+
+            if (!$arAccCode || !$defaultRevCode || !$defaultCogsCode || !$defaultInvCode) {
                 DB::rollBack();
                 return response()->json([
                     'status'  => 'error',
-                    'message' => 'Konfigurasi Akun (Piutang 12%, Persediaan 13%, Pendapatan 50%, HPP 60%) belum lengkap di CoA!',
+                    'message' => 'Konfigurasi Akun (Piutang Usaha 13%, Persediaan 16%, Pendapatan 50%, HPP 60%) belum lengkap di CoA!',
                 ], 422);
             }
 
-            $oldData  = $sale->toArray();
-            $totalHPP = 0;
+            $oldData      = $sale->toArray();
+            $totalHPP     = 0;
+            $revByAccount = [];
+            $hppByAccount = [];
+            $invByAccount = [];
 
             foreach ($sale->items as $item) {
                 $qtyToReturn = (int) ($item->delivered_qty ?: $item->quantity);
@@ -8143,8 +8307,29 @@ class SaleController extends Controller
                 $stock->quantity += $qtyToReturn;
                 $stock->save();
 
-                $totalHPP += ($qtyToReturn * (float) ($product->hpp ?? 0));
+                $prodName  = $product?->name;
+                $itemHpp   = $qtyToReturn * (float) ($product->hpp ?? 0);
+                $totalHPP += $itemHpp;
+
+                $itemRevCode = $this->resolveAccountCodeByPrefixAndProduct('50', $prodName) ?? $defaultRevCode;
+                $revByAccount[$itemRevCode] = ($revByAccount[$itemRevCode] ?? 0) + (float) $item->sub_total;
+
+                if ($itemHpp > 0) {
+                    $itemCogsCode = $this->resolveAccountCodeByPrefixAndProduct('60', $prodName) ?? $defaultCogsCode;
+                    $itemInvCode  = $this->resolveAccountCodeByPrefixAndProduct('16', $prodName) ?? $defaultInvCode;
+                    $hppByAccount[$itemCogsCode] = ($hppByAccount[$itemCogsCode] ?? 0) + $itemHpp;
+                    $invByAccount[$itemInvCode]  = ($invByAccount[$itemInvCode] ?? 0) + $itemHpp;
+                }
+
                 $item->update(['delivered_qty' => 0]);
+            }
+
+            $sumRev = array_sum($revByAccount);
+            if (empty($revByAccount)) {
+                $revByAccount[$defaultRevCode] = (float) $sale->total;
+            } elseif (abs($sumRev - (float) $sale->total) > 0.001) {
+                $lastRevKey = array_key_last($revByAccount);
+                $revByAccount[$lastRevKey] += ((float) $sale->total - $sumRev);
             }
 
             $now     = Carbon::now();
@@ -8156,10 +8341,13 @@ class SaleController extends Controller
                 'reference_no' => $retCode,
             ]);
 
-            $entries = [
-                ['journal_id' => $j1->id, 'account_code' => $revAcc->code, 'debit' => $sale->total, 'credit' => 0],
-                ['journal_id' => $j1->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $sale->total],
-            ];
+            $entries = [];
+            foreach ($revByAccount as $accCode => $amt) {
+                if ($amt > 0) {
+                    $entries[] = ['journal_id' => $j1->id, 'account_code' => $accCode, 'debit' => $amt, 'credit' => 0];
+                }
+            }
+            $entries[] = ['journal_id' => $j1->id, 'account_code' => $arAccCode, 'debit' => 0, 'credit' => (float) $sale->total];
 
             if ($totalHPP > 0) {
                 $j2 = Journal::create([
@@ -8167,8 +8355,12 @@ class SaleController extends Controller
                     'description'  => "Pembalikan HPP Retur SO #{$sale->id}",
                     'reference_no' => $retCode,
                 ]);
-                $entries[] = ['journal_id' => $j2->id, 'account_code' => $invAcc->code, 'debit' => $totalHPP, 'credit' => 0];
-                $entries[] = ['journal_id' => $j2->id, 'account_code' => $cogsAcc->code, 'debit' => 0, 'credit' => $totalHPP];
+                foreach ($invByAccount as $accCode => $amt) {
+                    $entries[] = ['journal_id' => $j2->id, 'account_code' => $accCode, 'debit' => $amt, 'credit' => 0];
+                }
+                foreach ($hppByAccount as $accCode => $amt) {
+                    $entries[] = ['journal_id' => $j2->id, 'account_code' => $accCode, 'debit' => 0, 'credit' => $amt];
+                }
             }
 
             JournalEntry::insert($entries);
@@ -8825,14 +9017,25 @@ class SaleController extends Controller
                 ], 422);
             }
 
-            $bankAcc = Account::where('code', $validated['payment_account'])->where('is_header', false)->first(['code', 'name']);
-            $arAcc   = Account::where('code', 'LIKE', '12%')->where('is_header', false)->first(['code']);
+            // $bankAcc = Account::where('code', $validated['payment_account'])->where('is_header', false)->first(['code', 'name']);
+            // $arAcc   = Account::where('code', 'LIKE', '12%')->where('is_header', false)->first(['code']);
 
-            if (!$bankAcc || !$arAcc) {
+            // if (!$bankAcc || !$arAcc) {
+            //     DB::rollBack();
+            //     return response()->json([
+            //         'status'  => 'error',
+            //         'message' => 'Akun Kas/Bank atau Akun Piutang Usaha (12%) tidak ditemukan di CoA.',
+            //     ], 422);
+            // }
+
+            $bankAcc   = Account::where('code', $validated['payment_account'])->where('is_header', false)->first(['code', 'name']);
+            $arAccCode = $this->resolveReceivableAccountCode();
+
+            if (!$bankAcc || !$arAccCode) {
                 DB::rollBack();
                 return response()->json([
                     'status'  => 'error',
-                    'message' => 'Akun Kas/Bank atau Akun Piutang Usaha (12%) tidak ditemukan di CoA.',
+                    'message' => 'Akun Kas/Bank atau Akun Piutang Usaha (13%) tidak ditemukan di CoA.',
                 ], 422);
             }
 
@@ -8854,9 +9057,14 @@ class SaleController extends Controller
                         'description' => "{$validated['payment_type']} Invoice " . ($sale->reference_no ?: "SO #{$sale->id}") . " ({$bankAcc->name}) - Ref: {$payment->reference_no}",
                     ]);
                     JournalEntry::where('journal_id', $journal->id)->delete();
+                    // JournalEntry::insert([
+                    //     ['journal_id' => $journal->id, 'account_code' => $bankAcc->code, 'debit' => $newAmount, 'credit' => 0],
+                    //     ['journal_id' => $journal->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $newAmount],
+                    // ]);
+
                     JournalEntry::insert([
                         ['journal_id' => $journal->id, 'account_code' => $bankAcc->code, 'debit' => $newAmount, 'credit' => 0],
-                        ['journal_id' => $journal->id, 'account_code' => $arAcc->code, 'debit' => 0, 'credit' => $newAmount],
+                        ['journal_id' => $journal->id, 'account_code' => $arAccCode, 'debit' => 0, 'credit' => $newAmount],
                     ]);
                 }
             }
