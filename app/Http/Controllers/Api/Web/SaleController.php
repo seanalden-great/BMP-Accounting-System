@@ -6599,6 +6599,46 @@ class SaleController extends Controller
     private const MODULE_NAME   = 'Penjualan';
     private const CACHE_VER_KEY = 'api_web_sales_ver';
 
+    private function resolveReceivableAccountCode(): ?string
+    {
+        return Account::where('code', 'LIKE', '13%')
+            ->where('is_header', false)
+            ->orderBy('code', 'asc')
+            ->value('code');
+    }
+
+    /**
+     * Cocokkan sub-akun detail berdasarkan prefix CoA (16% Persediaan, 50% Pendapatan, 60% HPP)
+     * dan kata kunci komoditas pada nama produk (Gula / Beras / Minyak / Susu).
+     */
+    private function resolveAccountCodeByPrefixAndProduct(string $prefix, ?string $productName = null): ?string
+    {
+        $accounts = Account::where('code', 'LIKE', $prefix . '%')
+            ->where('is_header', false)
+            ->orderBy('code', 'asc')
+            ->get(['code', 'name']);
+
+        if ($accounts->isEmpty()) {
+            return null;
+        }
+
+        $haystack = mb_strtolower(trim((string) ($productName ?? '')));
+        if ($haystack !== '') {
+            foreach (['gula', 'beras', 'minyak', 'susu'] as $keyword) {
+                if (str_contains($haystack, $keyword)) {
+                    $matched = $accounts->first(
+                        fn($acc) => str_contains(mb_strtolower($acc->name), $keyword)
+                    );
+                    if ($matched) {
+                        return $matched->code;
+                    }
+                }
+            }
+        }
+
+        return $accounts->first()->code;
+    }
+
     // GET /api/web/sales/approvals
     public function pendingApprovals(Request $request): JsonResponse
     {
@@ -7100,19 +7140,33 @@ class SaleController extends Controller
             $deliveryDate = $validated['delivery_date'] ?? Carbon::now()->toDateString();
             $sjNumber     = $this->generateDocNumber('SJ', $deliveryDate);
 
-            $arAcc   = Account::where('code', 'LIKE', '12%')->where('is_header', false)->first(['code']);
-            $revAcc  = Account::where('code', 'LIKE', '50%')->where('is_header', false)->first(['code'])
-                ?? Account::where('code', 'LIKE', '4%')->where('is_header', false)->first(['code']);
-            $cogsAcc = Account::where('code', 'LIKE', '60%')->where('is_header', false)->first(['code'])
-                ?? Account::where('code', 'LIKE', '5%')->where('is_header', false)->first(['code']);
-            $invAcc  = Account::where('code', 'LIKE', '13%')->where('is_header', false)->first(['code'])
-                ?? Account::where('code', 'LIKE', '16%')->where('is_header', false)->first(['code']);
+            // $arAcc   = Account::where('code', 'LIKE', '12%')->where('is_header', false)->first(['code']);
+            // $revAcc  = Account::where('code', 'LIKE', '50%')->where('is_header', false)->first(['code'])
+            //     ?? Account::where('code', 'LIKE', '4%')->where('is_header', false)->first(['code']);
+            // $cogsAcc = Account::where('code', 'LIKE', '60%')->where('is_header', false)->first(['code'])
+            //     ?? Account::where('code', 'LIKE', '5%')->where('is_header', false)->first(['code']);
+            // $invAcc  = Account::where('code', 'LIKE', '13%')->where('is_header', false)->first(['code'])
+            //     ?? Account::where('code', 'LIKE', '16%')->where('is_header', false)->first(['code']);
 
-            if (!$arAcc || !$revAcc || !$cogsAcc || !$invAcc) {
+            // if (!$arAcc || !$revAcc || !$cogsAcc || !$invAcc) {
+            //     DB::rollBack();
+            //     return response()->json([
+            //         'status'  => 'error',
+            //         'message' => 'Konfigurasi Akun (Piutang 12%, Persediaan 13%, Pendapatan 50%, HPP 60%) belum lengkap di CoA!',
+            //     ], 422);
+            // }
+
+            $arAccCode      = $this->resolveReceivableAccountCode();
+            $defaultRevCode = $this->resolveAccountCodeByPrefixAndProduct('50')
+                ?? $this->resolveAccountCodeByPrefixAndProduct('5');
+            $defaultCogsCode = $this->resolveAccountCodeByPrefixAndProduct('60');
+            $defaultInvCode  = $this->resolveAccountCodeByPrefixAndProduct('16');
+
+            if (!$arAccCode || !$defaultRevCode || !$defaultCogsCode || !$defaultInvCode) {
                 DB::rollBack();
                 return response()->json([
                     'status'  => 'error',
-                    'message' => 'Konfigurasi Akun (Piutang 12%, Persediaan 13%, Pendapatan 50%, HPP 60%) belum lengkap di CoA!',
+                    'message' => 'Konfigurasi Akun (Piutang Usaha 13%, Persediaan 16%, Pendapatan 50%, HPP 60%) belum lengkap di CoA!',
                 ], 422);
             }
 
@@ -7128,6 +7182,9 @@ class SaleController extends Controller
 
             $totalDeliveredRevenue = 0;
             $totalDeliveredHpp     = 0;
+            $revByAccount  = [];
+            $hppByAccount  = [];
+            $invByAccount  = [];
             $touchedSaleIds        = [];
             $logsBySale            = [];
 
@@ -7225,6 +7282,18 @@ class SaleController extends Controller
                 $totalDeliveredHpp     += $itemHpp;
                 $totalDeliveredRevenue += $itemRev;
 
+                $itemRevCode  = $this->resolveAccountCodeByPrefixAndProduct('50', $product->name) ?? $defaultRevCode;
+                $itemCogsCode = $this->resolveAccountCodeByPrefixAndProduct('60', $product->name) ?? $defaultCogsCode;
+                $itemInvCode  = $this->resolveAccountCodeByPrefixAndProduct('16', $product->name) ?? $defaultInvCode;
+
+                if ($itemRev > 0) {
+                    $revByAccount[$itemRevCode] = ($revByAccount[$itemRevCode] ?? 0) + $itemRev;
+                }
+                if ($itemHpp > 0) {
+                    $hppByAccount[$itemCogsCode] = ($hppByAccount[$itemCogsCode] ?? 0) + $itemHpp;
+                    $invByAccount[$itemInvCode]  = ($invByAccount[$itemInvCode] ?? 0) + $itemHpp;
+                }
+
                 SaleDeliveryItem::create([
                     'sale_delivery_id' => $delivery->id,
                     'sale_id'          => $saleId,
@@ -7253,6 +7322,27 @@ class SaleController extends Controller
 
             $invSummary = implode(', ', $invoiceRefs);
 
+            // $entries = [];
+            // if ($totalDeliveredRevenue > 0) {
+            //     $j1 = Journal::create([
+            //         'date'         => $deliveryDate,
+            //         'description'  => "Pengiriman Surat Jalan {$sjNumber} ({$invSummary})",
+            //         'reference_no' => $sjNumber,
+            //     ]);
+            //     $entries[] = ['journal_id' => $j1->id, 'account_code' => $arAcc->code, 'debit' => $totalDeliveredRevenue, 'credit' => 0];
+            //     $entries[] = ['journal_id' => $j1->id, 'account_code' => $revAcc->code, 'debit' => 0, 'credit' => $totalDeliveredRevenue];
+            // }
+
+            // if ($totalDeliveredHpp > 0) {
+            //     $j2 = Journal::create([
+            //         'date'         => $deliveryDate,
+            //         'description'  => "HPP Pengiriman Surat Jalan {$sjNumber} ({$invSummary})",
+            //         'reference_no' => $sjNumber,
+            //     ]);
+            //     $entries[] = ['journal_id' => $j2->id, 'account_code' => $cogsAcc->code, 'debit' => $totalDeliveredHpp, 'credit' => 0];
+            //     $entries[] = ['journal_id' => $j2->id, 'account_code' => $invAcc->code, 'debit' => 0, 'credit' => $totalDeliveredHpp];
+            // }
+
             $entries = [];
             if ($totalDeliveredRevenue > 0) {
                 $j1 = Journal::create([
@@ -7260,8 +7350,10 @@ class SaleController extends Controller
                     'description'  => "Pengiriman Surat Jalan {$sjNumber} ({$invSummary})",
                     'reference_no' => $sjNumber,
                 ]);
-                $entries[] = ['journal_id' => $j1->id, 'account_code' => $arAcc->code, 'debit' => $totalDeliveredRevenue, 'credit' => 0];
-                $entries[] = ['journal_id' => $j1->id, 'account_code' => $revAcc->code, 'debit' => 0, 'credit' => $totalDeliveredRevenue];
+                $entries[] = ['journal_id' => $j1->id, 'account_code' => $arAccCode, 'debit' => $totalDeliveredRevenue, 'credit' => 0];
+                foreach ($revByAccount as $accCode => $amt) {
+                    $entries[] = ['journal_id' => $j1->id, 'account_code' => $accCode, 'debit' => 0, 'credit' => $amt];
+                }
             }
 
             if ($totalDeliveredHpp > 0) {
@@ -7270,8 +7362,12 @@ class SaleController extends Controller
                     'description'  => "HPP Pengiriman Surat Jalan {$sjNumber} ({$invSummary})",
                     'reference_no' => $sjNumber,
                 ]);
-                $entries[] = ['journal_id' => $j2->id, 'account_code' => $cogsAcc->code, 'debit' => $totalDeliveredHpp, 'credit' => 0];
-                $entries[] = ['journal_id' => $j2->id, 'account_code' => $invAcc->code, 'debit' => 0, 'credit' => $totalDeliveredHpp];
+                foreach ($hppByAccount as $accCode => $amt) {
+                    $entries[] = ['journal_id' => $j2->id, 'account_code' => $accCode, 'debit' => $amt, 'credit' => 0];
+                }
+                foreach ($invByAccount as $accCode => $amt) {
+                    $entries[] = ['journal_id' => $j2->id, 'account_code' => $accCode, 'debit' => 0, 'credit' => $amt];
+                }
             }
 
             if (!empty($entries)) {
@@ -7355,19 +7451,33 @@ class SaleController extends Controller
                 return response()->json(['status' => 'error', 'message' => 'Surat Jalan ini sudah pernah diretur.'], 422);
             }
 
-            $arAcc   = Account::where('code', 'LIKE', '12%')->where('is_header', false)->first(['code']);
-            $revAcc  = Account::where('code', 'LIKE', '50%')->where('is_header', false)->first(['code'])
-                ?? Account::where('code', 'LIKE', '4%')->where('is_header', false)->first(['code']);
-            $cogsAcc = Account::where('code', 'LIKE', '60%')->where('is_header', false)->first(['code'])
-                ?? Account::where('code', 'LIKE', '5%')->where('is_header', false)->first(['code']);
-            $invAcc  = Account::where('code', 'LIKE', '13%')->where('is_header', false)->first(['code'])
-                ?? Account::where('code', 'LIKE', '16%')->where('is_header', false)->first(['code']);
+            // $arAcc   = Account::where('code', 'LIKE', '12%')->where('is_header', false)->first(['code']);
+            // $revAcc  = Account::where('code', 'LIKE', '50%')->where('is_header', false)->first(['code'])
+            //     ?? Account::where('code', 'LIKE', '4%')->where('is_header', false)->first(['code']);
+            // $cogsAcc = Account::where('code', 'LIKE', '60%')->where('is_header', false)->first(['code'])
+            //     ?? Account::where('code', 'LIKE', '5%')->where('is_header', false)->first(['code']);
+            // $invAcc  = Account::where('code', 'LIKE', '13%')->where('is_header', false)->first(['code'])
+            //     ?? Account::where('code', 'LIKE', '16%')->where('is_header', false)->first(['code']);
 
-            if (!$arAcc || !$revAcc || !$cogsAcc || !$invAcc) {
+            // if (!$arAcc || !$revAcc || !$cogsAcc || !$invAcc) {
+            //     DB::rollBack();
+            //     return response()->json([
+            //         'status'  => 'error',
+            //         'message' => 'Konfigurasi Akun (Piutang 12%, Persediaan 13%, Pendapatan 50%, HPP 60%) belum lengkap di CoA!',
+            //     ], 422);
+            // }
+
+            $arAccCode       = $this->resolveReceivableAccountCode();
+            $defaultRevCode  = $this->resolveAccountCodeByPrefixAndProduct('50')
+                ?? $this->resolveAccountCodeByPrefixAndProduct('5');
+            $defaultCogsCode = $this->resolveAccountCodeByPrefixAndProduct('60');
+            $defaultInvCode  = $this->resolveAccountCodeByPrefixAndProduct('16');
+
+            if (!$arAccCode || !$defaultRevCode || !$defaultCogsCode || !$defaultInvCode) {
                 DB::rollBack();
                 return response()->json([
                     'status'  => 'error',
-                    'message' => 'Konfigurasi Akun (Piutang 12%, Persediaan 13%, Pendapatan 50%, HPP 60%) belum lengkap di CoA!',
+                    'message' => 'Konfigurasi Akun (Piutang Usaha 13%, Persediaan 16%, Pendapatan 50%, HPP 60%) belum lengkap di CoA!',
                 ], 422);
             }
 
