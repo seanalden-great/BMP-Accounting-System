@@ -99,7 +99,7 @@ Route::prefix('web')->group(function () {
     });
 });
 
-Route::middleware('auth:sanctum')->prefix('web')->group(function () {
+Route::middleware(['auth:sanctum', 'idempotent'])->prefix('web')->group(function () {
     Route::get('/approvals', [WebApprovalController::class, 'index']);
     Route::post('/approvals/{type}/{id}/approve', [WebApprovalController::class, 'approve']);
     Route::post('/approvals/{type}/{id}/reject', [WebApprovalController::class, 'reject']);
